@@ -1,0 +1,185 @@
+package systems.montara.flightpointer.ui
+
+import android.content.res.Resources
+import systems.montara.flightpointer.R
+import systems.montara.flightpointer.model.Aircraft
+import systems.montara.flightpointer.model.Candidate
+import systems.montara.flightpointer.model.Fix
+import systems.montara.flightpointer.model.Route
+import systems.montara.flightpointer.model.Units
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+/**
+ * Turning SI doubles into something readable at arm's length, in metric, with an
+ * honest absent state for everything that can be missing.
+ *
+ * Two jobs, and the second one matters as much as the first:
+ *
+ *  1. Units. The core carries metres and metres per second; a person holding a
+ *     phone wants kilometres, metres and km/h.
+ *  2. Quantisation. State arrives about thirty times a second and every value in
+ *     it wobbles — the position is estimated between fixes and the observer's own
+ *     position has metres of noise. Printing the full precision of a wobbling
+ *     number produces a readout that flickers and cannot be read at all. So each
+ *     value is rounded to a step slightly coarser than its noise: distance to
+ *     100 m, altitude to 50 m, speed to 5 km/h, track to 1°. The reading stops
+ *     twitching without losing anything a human cares about.
+ *
+ * All of it is pure and takes [Resources] rather than reaching for a composition
+ * local, so the rounding rules are checkable without a screen.
+ */
+internal object Readouts {
+
+    /** Distance to the aircraft, from the slant range: what a tape measure to it would read. */
+    fun distance(res: Resources, meters: Double): String {
+        val km = meters / 1000.0
+        val text = if (km < 10.0) {
+            String.format(Locale.getDefault(), "%.1f", km)
+        } else {
+            integer(km.roundToLong())
+        }
+        return res.getString(R.string.value_km, text)
+    }
+
+    /** Altitude above sea level, to the nearest 50 m. */
+    fun altitude(res: Resources, meters: Double): String =
+        res.getString(R.string.value_m, integer(roundToStep(meters, step = 50.0)))
+
+    /** Ground speed, to the nearest 5 km/h. */
+    fun speed(res: Resources, metersPerSecond: Double): String =
+        res.getString(
+            R.string.value_kmh,
+            integer(roundToStep(Units.mpsToKmh(metersPerSecond), step = 5.0)),
+        )
+
+    /**
+     * The track — direction of travel over the ground — as degrees plus the
+     * compass point, because "042°" alone means nothing to most people.
+     * Null renders as "not transmitted", never as north.
+     */
+    fun track(res: Resources, degrees: Double?): String {
+        if (degrees == null) return res.getString(R.string.track_unknown)
+        return res.getString(
+            R.string.value_track,
+            degreesText(res, degrees),
+            cardinalShort(res, degrees),
+        )
+    }
+
+    /** Three-digit bearing, aviation style: 007°, 042°, 351°. */
+    fun degreesText(res: Resources, degrees: Double): String =
+        res.getString(
+            R.string.value_degrees,
+            String.format(Locale.getDefault(), "%03d", normalise(degrees).roundToInt() % 360),
+        )
+
+    /** Spelled-out compass point: the part that tells someone which way to turn. */
+    fun cardinal(res: Resources, degrees: Double): String = res.getString(
+        when (octant(degrees)) {
+            0 -> R.string.cardinal_n
+            1 -> R.string.cardinal_ne
+            2 -> R.string.cardinal_e
+            3 -> R.string.cardinal_se
+            4 -> R.string.cardinal_s
+            5 -> R.string.cardinal_sw
+            6 -> R.string.cardinal_w
+            else -> R.string.cardinal_nw
+        },
+    )
+
+    private fun cardinalShort(res: Resources, degrees: Double): String {
+        val n = res.getString(R.string.cardinal_n_short)
+        val e = res.getString(R.string.cardinal_e_short)
+        val s = res.getString(R.string.cardinal_s_short)
+        val w = res.getString(R.string.cardinal_w_short)
+        return when (octant(degrees)) {
+            0 -> n
+            1 -> n + e
+            2 -> e
+            3 -> s + e
+            4 -> s
+            5 -> s + w
+            6 -> w
+            else -> n + w
+        }
+    }
+
+    /**
+     * Where it came from and where it is going. A Route is resolved separately
+     * from the Callsign and may not have arrived — or may not exist, when the
+     * crew transmits no Callsign at all. Those two absences are different and
+     * are worded differently.
+     */
+    fun route(res: Resources, route: Route?, hasCallsign: Boolean): String {
+        val origin = route?.originIata?.takeIf { it.isNotBlank() }
+        val destination = route?.destinationIata?.takeIf { it.isNotBlank() }
+        return when {
+            origin != null && destination != null ->
+                res.getString(R.string.value_route, origin, destination)
+            hasCallsign -> res.getString(R.string.route_unknown)
+            else -> res.getString(R.string.route_no_callsign)
+        }
+    }
+
+    /** Type name if the feed gave one, else the type code, else an honest shrug. */
+    fun type(res: Resources, aircraft: Aircraft): String =
+        aircraft.typeDescription?.takeIf { it.isNotBlank() }
+            ?: aircraft.typeCode?.takeIf { it.isNotBlank() }
+            ?: res.getString(R.string.type_unknown)
+
+    /** The identity line: registration if known, otherwise the ICAO hex, which always exists. */
+    fun identity(aircraft: Aircraft): String =
+        aircraft.registration?.takeIf { it.isNotBlank() } ?: aircraft.hex.value.uppercase()
+
+    /** Callsign, or the hex as a fallback, for the title of a bubble. */
+    fun title(candidate: Candidate): String =
+        candidate.traffic.callsign?.value ?: identity(candidate.traffic.aircraft)
+
+    fun fixAge(res: Resources, seconds: Double): String =
+        res.getString(R.string.fix_age, integer(seconds.roundToLong()))
+
+    /**
+     * How old everything on screen is. Never shown as zero seconds: positions
+     * are always extrapolated from a report that has already happened, and
+     * "0 s old" would claim otherwise.
+     */
+    fun positionsAge(res: Resources, millis: Long): String =
+        res.getString(
+            R.string.positions_age,
+            integer((millis.toDouble() / 1000.0).roundToLong().coerceAtLeast(1L)),
+        )
+
+    /**
+     * The track the UI is allowed to draw, or null when the feed transmitted none.
+     *
+     * [Fix.trackDegrees] is not nullable, and the parser substitutes 0.0 when
+     * neither `track` nor `mag_heading` was present — so "no track" and "flying
+     * due north" reach this layer as the same number, and there is no second
+     * field that separates them. One of the two has to be got wrong, so:
+     *
+     *  - treating 0.0 as absent costs an aircraft flying *exactly* 000.0° its
+     *    arrow, and the panel says "not transmitted" about something that was;
+     *  - treating 0.0 as north draws a confident north arrow on every aircraft
+     *    that transmits no track at all, which is common — ground vehicles and
+     *    aircraft with a partial transponder fit.
+     *
+     * The first is the app admitting it does not know. The second is the app
+     * making something up. So 0.0 reads as absent, and the real fix is a nullable
+     * track in the core's Fix.
+     */
+    fun trackOrNull(fix: Fix): Double? = if (fix.trackDegrees == 0.0) null else fix.trackDegrees
+
+    private fun octant(degrees: Double): Int =
+        ((normalise(degrees) + 22.5) / 45.0).toInt() % 8
+
+    private fun normalise(degrees: Double): Double = ((degrees % 360.0) + 360.0) % 360.0
+
+    private fun roundToStep(value: Double, step: Double): Long =
+        ((value / step).roundToLong()) * step.toLong()
+
+    private fun integer(value: Long): String =
+        NumberFormat.getIntegerInstance(Locale.getDefault()).format(value)
+}

@@ -1,4 +1,110 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PlaneShazam</string>
+    <string name="app_name" translatable="false">PlaneShazam</string>
+
+    <!-- Camera layer -->
+    <string name="cd_camera_preview">Live camera view of the sky</string>
+    <string name="camera_unavailable_title">Camera unavailable</string>
+    <string name="camera_unavailable_body">The back camera did not start. Close any other app using the camera and try again.</string>
+
+    <!-- Bubble: field labels. Kept to one short word each; the value does the talking. -->
+    <string name="label_distance">Distance</string>
+    <string name="label_altitude">Altitude</string>
+    <string name="label_speed">Speed</string>
+    <string name="label_track">Track</string>
+
+    <!-- Bubble: values. Metric, because the person holding the phone is not a pilot. -->
+    <string name="value_km">%1$s km</string>
+    <string name="value_m">%1$s m</string>
+    <string name="value_kmh">%1$s km/h</string>
+    <string name="value_degrees">%1$s°</string>
+    <string name="value_track">%1$s %2$s</string>
+    <string name="value_route">%1$s → %2$s</string>
+    <string name="route_unknown">Route unknown</string>
+    <string name="route_no_callsign">No callsign transmitted</string>
+    <string name="type_unknown">Unknown type</string>
+    <string name="track_unknown">Not transmitted</string>
+    <string name="cd_track_arrow">Travelling towards %1$s</string>
+    <string name="cd_track_absent">Direction of travel not transmitted</string>
+    <string name="fix_age">%1$s s old</string>
+
+    <!-- Bubble: chrome -->
+    <string name="pinned_badge">Pinned</string>
+    <string name="tap_to_pin">Tap to pin</string>
+    <string name="tap_to_unpin">Tap to unpin</string>
+    <string name="off_screen_hint">Just off the edge — swing towards it</string>
+    <string name="cd_aircraft_bubble">Aircraft %1$s, %2$s</string>
+
+    <!-- Compass accuracy -->
+    <string name="compass_low_title">Compass only roughly aligned</string>
+    <string name="compass_unreliable_title">Compass unreliable</string>
+    <string name="compass_body">Wave the phone in a slow figure of eight, wrist loose, three or four times. Until you do, the bubbles sit near the right plane rather than on it.</string>
+
+    <!-- Permissions -->
+    <string name="perm_camera_title">Let PlaneShazam see the sky</string>
+    <string name="perm_camera_body">The plane\'s details are drawn over the live camera view, so without the camera there is nothing to point and nothing to label.</string>
+    <string name="perm_location_title">PlaneShazam needs to know where you stand</string>
+    <string name="perm_location_body">A plane\'s coordinates only become a direction in your sky once we know where you are standing. Your position stays on the phone.</string>
+    <string name="perm_grant">Grant access</string>
+
+    <!-- Sensors: a separate, user-controlled toggle on this OS. -->
+    <string name="sensors_title">Sensors are switched off</string>
+    <string name="sensors_body">PlaneShazam reads the compass to work out which patch of sky you are pointing at. Sensors is its own permission, and nothing can ask you for it — you have to switch it on yourself:</string>
+    <string name="sensors_path">Settings → Apps → PlaneShazam → Permissions → Sensors</string>
+
+    <!-- Location state -->
+    <string name="location_disabled_title">Location is switched off</string>
+    <string name="location_disabled_body">Turn Location on in Quick Settings, then come back. Nothing else is needed.</string>
+    <string name="waiting_fix_title">Finding where you are</string>
+    <string name="waiting_fix_body">Waiting for a GPS fix. Outdoors with a clear view of the sky is much faster than indoors.</string>
+
+    <!-- Feed state -->
+    <string name="offline_title">No connection</string>
+    <string name="offline_body">Aircraft positions arrive over the network. Everything else is ready and will pick up the moment the connection is back.</string>
+    <string name="rate_limited_title">Asking the feed more slowly</string>
+    <string name="rate_limited_body">The data provider asked for fewer requests, so PlaneShazam is holding back on purpose. Positions keep arriving, just a little further apart.</string>
+    <string name="provider_error_title">The feed is not answering</string>
+    <string name="provider_error_body">The aircraft feed returned something we could not use. Retrying on its own.</string>
+    <string name="provider_error_detail">Reported: %1$s</string>
+
+    <!-- Nothing in view: the state that makes the app usable. -->
+    <string name="nothing_title">Clear sky, right here</string>
+    <string name="nothing_body_empty">Everything is working — there is simply no aircraft within range at the moment.</string>
+    <string name="nothing_nearest">Nearest is to the %1$s</string>
+    <string name="nothing_bearing">bearing %1$s</string>
+    <string name="nothing_no_bearing">Sweep slowly across the sky to pick one up.</string>
+    <string name="cd_bearing_dial">Nearest aircraft lies to the %1$s</string>
+    <string name="joined_three">%1$s · %2$s · %3$s</string>
+    <string name="joined_two">%1$s · %2$s</string>
+    <plurals name="others_in_cone">
+        <item quantity="one">%1$d other in the cone — tap it to pin it</item>
+        <item quantity="other">%1$d others in the cone — tap one to pin it</item>
+    </plurals>
+    <plurals name="nearby_count">
+        <item quantity="one">%1$d aircraft nearby</item>
+        <item quantity="other">%1$d aircraft nearby</item>
+    </plurals>
+
+    <!-- Should not happen: Tracking with nothing to draw. Fail loudly rather than blankly. -->
+    <string name="inconsistent_title">This is a bug</string>
+    <string name="inconsistent_body">The app says it is tracking an aircraft but handed the screen nothing to draw. That is not empty sky, it is a fault — worth reporting.</string>
+
+    <!-- Attribution: a condition of using the feed, not a nicety. -->
+    <string name="positions_age">Positions %1$s s old</string>
+    <string name="attribution">Live traffic by %1$s</string>
+    <string name="cd_attribution_link">Open %1$s</string>
+
+    <!-- Compass points, spelled out because "042°" alone tells nobody which way to turn. -->
+    <string name="cardinal_n">north</string>
+    <string name="cardinal_ne">north-east</string>
+    <string name="cardinal_e">east</string>
+    <string name="cardinal_se">south-east</string>
+    <string name="cardinal_s">south</string>
+    <string name="cardinal_sw">south-west</string>
+    <string name="cardinal_w">west</string>
+    <string name="cardinal_nw">north-west</string>
+    <string name="cardinal_n_short">N</string>
+    <string name="cardinal_e_short">E</string>
+    <string name="cardinal_s_short">S</string>
+    <string name="cardinal_w_short">W</string>
 </resources>

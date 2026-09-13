@@ -1,0 +1,208 @@
+package systems.montara.flightpointer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.StateFlow
+import systems.montara.flightpointer.R
+import systems.montara.flightpointer.engine.SkyState
+import systems.montara.flightpointer.engine.SkyStatus
+import systems.montara.flightpointer.model.IcaoHex
+
+/**
+ * The whole app, as one rendering of one [SkyState].
+ *
+ * It owns no sensors, no location and no engine: everything arrives as
+ * parameters, so this screen can be driven by the real engine, by a test, or by a
+ * hand-built fake in an `@Preview`.
+ *
+ * @param states the stream the engine publishes; collected with the lifecycle so
+ *   the screen stops asking for frames while the app is in the background.
+ * @param onTapAircraft a tap on an aircraft, identified by its ICAO hex. Pinning
+ *   is the engine's decision — [SkyState.pinned] is what this screen draws — so
+ *   the same tap means both "pin" and "unpin" as far as the UI is concerned.
+ * @param onRequestPermissions the single action on the permission screens. This
+ *   layer never asks the system itself.
+ */
+@Composable
+fun SkyScreen(
+    states: StateFlow<SkyState>,
+    onTapAircraft: (IcaoHex) -> Unit,
+    onRequestPermissions: () -> Unit,
+    modifier: Modifier = Modifier,
+    onPreviewAspectRatio: (Float?) -> Unit = {},
+) {
+    val state by states.collectAsStateWithLifecycle()
+    SkyScreen(
+        state = state,
+        onTapAircraft = onTapAircraft,
+        onRequestPermissions = onRequestPermissions,
+        onPreviewAspectRatio = onPreviewAspectRatio,
+        modifier = modifier,
+    )
+}
+
+/** The same screen for a single [SkyState] value. */
+@Composable
+fun SkyScreen(
+    state: SkyState,
+    onTapAircraft: (IcaoHex) -> Unit,
+    onRequestPermissions: () -> Unit,
+    modifier: Modifier = Modifier,
+    onPreviewAspectRatio: (Float?) -> Unit = {},
+) {
+    var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    val previewAspectRatio = remember { mutableStateOf<Float?>(null) }
+    val status = state.status
+
+    // The shape of the preview decides the field of view, the field of view decides
+    // the projection, and the projection is computed outside the UI — so what the
+    // camera actually gave us has to travel back out.
+    LaunchedEffect(previewAspectRatio.value) { onPreviewAspectRatio(previewAspectRatio.value) }
+
+    // Keep the camera mounted until we have measured it, whatever the status says.
+    // The field of view is unknown until the preview reports its shape, and a status
+    // derived from a missing field of view must not be allowed to unmount the very
+    // thing that would supply it — that deadlocks on a black screen.
+    val cameraIsLive = previewAspectRatio.value == null || status != SkyStatus.NeedsCameraPermission
+    val frame = fittedFrame(viewportSize, previewAspectRatio.value)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Instrument.Ink)
+            .onSizeChanged { viewportSize = it },
+    ) {
+        if (cameraIsLive) {
+            CameraLayer(displayedAspectRatio = previewAspectRatio)
+            Reticle(frame)
+        }
+
+        // The sky itself. Held back until the viewport has been measured: with no
+        // size there is no rectangle to place a bubble in, and one frame of
+        // bubbles piled at the origin is worse than one frame of none.
+        if (status == SkyStatus.Tracking && state.inCone.isNotEmpty() && viewportSize != IntSize.Zero) {
+            SkyOverlay(
+                inCone = state.inCone,
+                pinned = state.pinned,
+                onTapAircraft = onTapAircraft,
+                frame = frame,
+            )
+        }
+
+        // Chrome: warnings at the top, everything else along the bottom. Laid out
+        // over the whole screen rather than inside the letterbox, so it reads the
+        // same whatever aspect ratio the camera turns out to give us.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (status.showsChrome()) {
+                CompassWarning(state.orientationAccuracy)
+            }
+            Spacer(Modifier.weight(1f))
+            BottomChrome(state = state)
+        }
+
+        // States where aiming the phone achieves nothing until the user acts.
+        // Drawn last so they cover the image and everything on it.
+        BlockingStatus(status = status, onRequestPermissions = onRequestPermissions)
+
+        // Tracking with nothing to draw is not empty sky, it is a fault. Say so,
+        // rather than showing a plausible-looking blank screen.
+        if (status == SkyStatus.Tracking && state.inCone.isEmpty()) {
+            InconsistentStateSheet()
+        }
+    }
+}
+
+/** Whether this status leaves the live image visible and worth annotating. */
+private fun SkyStatus.showsChrome(): Boolean = when (this) {
+    SkyStatus.Tracking, SkyStatus.WaitingForFix, SkyStatus.RateLimited, is SkyStatus.NothingInView -> true
+    SkyStatus.NeedsCameraPermission, SkyStatus.NeedsLocationPermission, SkyStatus.SensorsBlocked,
+    SkyStatus.LocationDisabled, SkyStatus.Offline, is SkyStatus.ProviderError,
+    -> false
+}
+
+/**
+ * The bottom stack: the pinned readout, what else is in the cone, the
+ * working-but-waiting states, how old the positions are, and the data credit —
+ * which stays put in every state, because crediting the feed is a condition of
+ * using it.
+ */
+@Composable
+private fun BottomChrome(state: SkyState) {
+    val status = state.status
+    val pinned = state.pinned?.let { hex -> state.inCone.firstOrNull { it.candidate.hex == hex } }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (status.showsChrome()) {
+            if (pinned != null) {
+                PinnedCard(
+                    candidate = pinned.candidate,
+                    route = pinned.route,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (status == SkyStatus.Tracking) {
+                if (state.inCone.size > 1) {
+                    ConeSummary(others = state.inCone.size - 1)
+                } else if (state.pinned == null && state.inCone.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.tap_to_pin).uppercase(),
+                        style = Instrument.Legend.copy(shadow = Instrument.FloatingShadow),
+                    )
+                }
+            }
+            when (status) {
+                is SkyStatus.NothingInView -> NothingInViewStrip(status, state.nearby)
+
+                SkyStatus.WaitingForFix -> StatusStrip(
+                    title = stringResource(R.string.waiting_fix_title),
+                    body = stringResource(R.string.waiting_fix_body),
+                    accent = Instrument.Phosphor,
+                )
+
+                // Deliberate, not broken: the same treatment as any other working
+                // state, in caution amber rather than alert red.
+                SkyStatus.RateLimited -> StatusStrip(
+                    title = stringResource(R.string.rate_limited_title),
+                    body = stringResource(R.string.rate_limited_body),
+                    accent = Instrument.Caution,
+                )
+
+                else -> Unit
+            }
+        }
+        FeedFooter(
+            attribution = state.attribution,
+            positionsAgeMillis = state.positionsAgeMillis,
+        )
+    }
+}

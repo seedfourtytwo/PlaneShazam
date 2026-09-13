@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Couche caméra -->
+    <string name="cd_camera_preview">Vue en direct du ciel</string>
+    <string name="camera_unavailable_title">Caméra indisponible</string>
+    <string name="camera_unavailable_body">La caméra arrière n\'a pas démarré. Fermez toute autre application qui l\'utilise, puis réessayez.</string>
+
+    <!-- Bulle : intitulés -->
+    <string name="label_distance">Distance</string>
+    <string name="label_altitude">Altitude</string>
+    <string name="label_speed">Vitesse</string>
+    <string name="label_track">Route suivie</string>
+
+    <!-- Bulle : valeurs, en unités métriques -->
+    <string name="value_km">%1$s km</string>
+    <string name="value_m">%1$s m</string>
+    <string name="value_kmh">%1$s km/h</string>
+    <string name="value_degrees">%1$s°</string>
+    <string name="value_track">%1$s %2$s</string>
+    <string name="value_route">%1$s → %2$s</string>
+    <string name="route_unknown">Trajet inconnu</string>
+    <string name="route_no_callsign">Aucun indicatif transmis</string>
+    <string name="type_unknown">Type inconnu</string>
+    <string name="track_unknown">Non transmise</string>
+    <string name="cd_track_arrow">Se dirige vers le %1$s</string>
+    <string name="cd_track_absent">Direction de déplacement non transmise</string>
+    <string name="fix_age">il y a %1$s s</string>
+
+    <!-- Bulle : habillage -->
+    <string name="pinned_badge">Épinglé</string>
+    <string name="tap_to_pin">Toucher pour épingler</string>
+    <string name="tap_to_unpin">Toucher pour détacher</string>
+    <string name="off_screen_hint">Juste hors du cadre — pivotez dans cette direction</string>
+    <string name="cd_aircraft_bubble">Appareil %1$s, %2$s</string>
+
+    <!-- Précision de la boussole -->
+    <string name="compass_low_title">Boussole approximative</string>
+    <string name="compass_unreliable_title">Boussole peu fiable</string>
+    <string name="compass_body">Décrivez un huit avec le téléphone, poignet souple, trois ou quatre fois. D\'ici là, les bulles se posent à côté du bon avion plutôt que dessus.</string>
+
+    <!-- Autorisations -->
+    <string name="perm_camera_title">Laissez PlaneShazam voir le ciel</string>
+    <string name="perm_camera_body">Les informations de l\'avion s\'affichent par-dessus l\'image en direct : sans la caméra, il n\'y a rien à viser ni rien à annoter.</string>
+    <string name="perm_location_title">PlaneShazam doit savoir où vous êtes</string>
+    <string name="perm_location_body">Les coordonnées d\'un avion ne deviennent une direction dans votre ciel qu\'une fois votre position connue. Elle ne quitte pas le téléphone.</string>
+    <string name="perm_grant">Autoriser</string>
+
+    <!-- Capteurs : une autorisation distincte, contrôlée par vous -->
+    <string name="sensors_title">Les capteurs sont désactivés</string>
+    <string name="sensors_body">PlaneShazam lit la boussole pour savoir quelle portion de ciel vous visez. « Capteurs » est une autorisation à part, qu\'aucune application ne peut demander : il faut l\'activer vous-même.</string>
+    <string name="sensors_path">Paramètres → Applications → PlaneShazam → Autorisations → Capteurs</string>
+
+    <!-- Position -->
+    <string name="location_disabled_title">La localisation est désactivée</string>
+    <string name="location_disabled_body">Activez la localisation dans les réglages rapides, puis revenez. Rien d\'autre à faire.</string>
+    <string name="waiting_fix_title">Recherche de votre position</string>
+    <string name="waiting_fix_body">En attente d\'un point GPS. Dehors, avec le ciel dégagé, c\'est bien plus rapide qu\'à l\'intérieur.</string>
+
+    <!-- Flux de données -->
+    <string name="offline_title">Aucune connexion</string>
+    <string name="offline_body">Les positions des avions arrivent par le réseau. Tout le reste est prêt et reprendra dès le retour de la connexion.</string>
+    <string name="rate_limited_title">Interrogation ralentie volontairement</string>
+    <string name="rate_limited_body">Le fournisseur de données demande moins de requêtes : PlaneShazam se retient donc exprès. Les positions continuent d\'arriver, juste un peu plus espacées.</string>
+    <string name="provider_error_title">Le flux ne répond pas</string>
+    <string name="provider_error_body">Le flux a renvoyé une réponse inutilisable. Nouvelle tentative automatique.</string>
+    <string name="provider_error_detail">Détail : %1$s</string>
+
+    <!-- Rien en vue -->
+    <string name="nothing_title">Ciel dégagé, ici</string>
+    <string name="nothing_body_empty">Tout fonctionne : il n\'y a simplement aucun avion à portée pour l\'instant.</string>
+    <string name="nothing_nearest">Le plus proche est au %1$s</string>
+    <string name="nothing_bearing">azimut %1$s</string>
+    <string name="nothing_no_bearing">Balayez lentement le ciel pour en accrocher un.</string>
+    <string name="cd_bearing_dial">L\'avion le plus proche se trouve au %1$s</string>
+    <string name="joined_three">%1$s · %2$s · %3$s</string>
+    <string name="joined_two">%1$s · %2$s</string>
+    <plurals name="others_in_cone">
+        <item quantity="one">%1$d autre dans le cône — touchez-le pour l\'épingler</item>
+        <item quantity="other">%1$d autres dans le cône — touchez-en un pour l\'épingler</item>
+        <item quantity="many">%1$d d\'autres dans le cône — touchez-en un pour l\'épingler</item>
+    </plurals>
+    <plurals name="nearby_count">
+        <item quantity="one">%1$d avion à proximité</item>
+        <item quantity="other">%1$d avions à proximité</item>
+        <item quantity="many">%1$d d\'avions à proximité</item>
+    </plurals>
+
+    <!-- Ne devrait pas arriver -->
+    <string name="inconsistent_title">Ceci est un bug</string>
+    <string name="inconsistent_body">L\'application annonce un suivi en cours mais n\'a rien transmis à afficher. Ce n\'est pas un ciel vide, c\'est une anomalie — à signaler.</string>
+
+    <!-- Attribution : une condition d\'utilisation du flux, pas une politesse -->
+    <string name="positions_age">Positions il y a %1$s s</string>
+    <string name="attribution">Trafic en direct par %1$s</string>
+    <string name="cd_attribution_link">Ouvrir %1$s</string>
+
+    <!-- Points cardinaux -->
+    <string name="cardinal_n">nord</string>
+    <string name="cardinal_ne">nord-est</string>
+    <string name="cardinal_e">est</string>
+    <string name="cardinal_se">sud-est</string>
+    <string name="cardinal_s">sud</string>
+    <string name="cardinal_sw">sud-ouest</string>
+    <string name="cardinal_w">ouest</string>
+    <string name="cardinal_nw">nord-ouest</string>
+    <string name="cardinal_n_short">N</string>
+    <string name="cardinal_e_short">E</string>
+    <string name="cardinal_s_short">S</string>
+    <string name="cardinal_w_short">O</string>
+</resources>
