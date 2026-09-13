@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 rootProject.name = "flightPointer"
 
 include(":core")
+include(":app")
