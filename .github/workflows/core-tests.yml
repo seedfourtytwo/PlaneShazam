@@ -1,0 +1,41 @@
+name: core tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: :core unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # :core is pure Kotlin/JVM — no Android SDK, no emulator, so this stays fast.
+      # The live adsb.fi test is skipped unless FLIGHTPOINTER_LIVE is set, which
+      # keeps CI independent of a third party staying up.
+      - name: Run tests
+        run: ./gradlew :core:test --console=plain
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-test-report
+          path: core/build/reports/tests/test
+          retention-days: 7

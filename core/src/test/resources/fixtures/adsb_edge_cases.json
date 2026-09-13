@@ -1,0 +1,19 @@
+{
+  "aircraft": [
+    {"hex":"good001","type":"adsb_icao","flight":"BAW117  ","r":"G-STBA","t":"B77W","desc":"BOEING 777-300ER","alt_baro":36000,"alt_geom":37325,"gs":529.5,"track":142.13,"mag_heading":147.83,"baro_rate":0,"geom_rate":64,"lat":51.689346,"lon":-0.992852,"seen_pos":0.217,"dst":24.129,"dir":303.2},
+    {"hex":"42592e","type":"adsb_icao_nt","alt_baro":"ground","gs":0.0,"lat":51.281177,"lon":-0.773659,"seen_pos":4.858,"dst":16.592,"dir":227.1},
+    {"hex":"broke01","type":"adsb_icao","flight":"CORRUPT ","alt_baro":36000,"lat":{"broken":true},"lon":-0.5,"seen_pos":1.0},
+    {"hex":"broke02","type":"adsb_icao","flight":"CORRUPT2","alt_baro":{"also":"broken"},"lat":51.15,"lon":-0.55,"seen_pos":1.0},
+    "a bare string where an object belongs",
+    {"hex":"good002","flight":"   ","t":"A320","alt_baro":2400,"gs":210.0,"mag_heading":88.5,"baro_rate":-1280,"lat":51.401,"lon":-0.461,"seen_pos":2.5},
+    {"hex":"nolat01","flight":"NOPOS1  ","alt_baro":12000,"gs":300.0,"track":10.0,"lon":-0.4,"seen_pos":1.0},
+    {"hex":"stale01","flight":"STALE1  ","alt_baro":9000,"alt_geom":9300,"gs":280.0,"track":20.0,"lat":51.2,"lon":-0.6,"seen_pos":46.858},
+    {"hex":"zeroalt","flight":"ZEROALT ","alt_baro":0,"alt_geom":0,"gs":5.0,"track":30.0,"lat":51.3,"lon":-0.7,"seen_pos":1.0},
+    {"hex":"notrack","flight":"NOTRACK ","alt_baro":5000,"gs":190.0,"lat":51.5,"lon":-0.3,"seen_pos":3.0},
+    {"flight":"NOHEX1  ","alt_baro":5000,"gs":190.0,"track":50.0,"lat":51.6,"lon":-0.2,"seen_pos":3.0},
+    {"hex":"good003","flight":"EZY94JE ","r":"G-EZTA","t":"A320","alt_baro":8000,"alt_geom":8300,"gs":300.0,"track":270.0,"geom_rate":1920,"baro_rate":1800,"lat":51.05,"lon":-0.8,"seen_pos":0.5}
+  ],
+  "msg": "No error",
+  "now": 1789283354000,
+  "total": 10
+}
