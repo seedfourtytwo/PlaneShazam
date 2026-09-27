@@ -51,6 +51,7 @@ fun SkyScreen(
     onRequestPermissions: () -> Unit,
     modifier: Modifier = Modifier,
     onPreviewAspectRatio: (Float?) -> Unit = {},
+    cameraPermissionGranted: Boolean = false,
 ) {
     val state by states.collectAsStateWithLifecycle()
     SkyScreen(
@@ -58,6 +59,7 @@ fun SkyScreen(
         onTapAircraft = onTapAircraft,
         onRequestPermissions = onRequestPermissions,
         onPreviewAspectRatio = onPreviewAspectRatio,
+        cameraPermissionGranted = cameraPermissionGranted,
         modifier = modifier,
     )
 }
@@ -70,6 +72,7 @@ fun SkyScreen(
     onRequestPermissions: () -> Unit,
     modifier: Modifier = Modifier,
     onPreviewAspectRatio: (Float?) -> Unit = {},
+    cameraPermissionGranted: Boolean = true,
 ) {
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val previewAspectRatio = remember { mutableStateOf<Float?>(null) }
@@ -80,11 +83,14 @@ fun SkyScreen(
     // camera actually gave us has to travel back out.
     LaunchedEffect(previewAspectRatio.value) { onPreviewAspectRatio(previewAspectRatio.value) }
 
-    // Keep the camera mounted until we have measured it, whatever the status says.
-    // The field of view is unknown until the preview reports its shape, and a status
-    // derived from a missing field of view must not be allowed to unmount the very
-    // thing that would supply it — that deadlocks on a black screen.
-    val cameraIsLive = previewAspectRatio.value == null || status != SkyStatus.NeedsCameraPermission
+    // The camera runs whenever we are allowed to run it, full stop.
+    //
+    // It used to be gated on the status instead, which livelocked: the preview
+    // reported its shape, the status still said NeedsCameraPermission for one more
+    // beat, that unmounted the camera, unmounting cleared the shape, and clearing
+    // the shape re-created the status. Round and round, with a grant button that
+    // did nothing because the permission had been granted all along.
+    val cameraIsLive = cameraPermissionGranted
     val frame = fittedFrame(viewportSize, previewAspectRatio.value)
 
     Box(
@@ -129,7 +135,11 @@ fun SkyScreen(
 
         // States where aiming the phone achieves nothing until the user acts.
         // Drawn last so they cover the image and everything on it.
-        BlockingStatus(status = status, onRequestPermissions = onRequestPermissions)
+        BlockingStatus(
+            status = status,
+            onRequestPermissions = onRequestPermissions,
+            cameraPermissionGranted = cameraPermissionGranted,
+        )
 
         // Tracking with nothing to draw is not empty sky, it is a fault. Say so,
         // rather than showing a plausible-looking blank screen.

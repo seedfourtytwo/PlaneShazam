@@ -1,13 +1,18 @@
 package systems.montara.flightpointer
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,10 +75,25 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    /**
+     * Whether the camera may run, as the system actually reports it.
+     *
+     * The engine can only infer this from having no field of view, which is
+     * equally true in the moment before the preview has reported its shape.
+     * Acting on that inference is what livelocked the first build: the status
+     * tore down the camera, and the camera was the only thing that could clear
+     * the status.
+     */
+    private val cameraGranted = MutableStateFlow(false)
+
+    /** Whether the system has been asked yet, which decides what a second tap does. */
+    private var hasRequested = false
+
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            // Nothing to do with the result: both providers re-check the permission
-            // themselves and emit their way out of the blocked state.
+            // The providers re-check the permissions themselves; only the camera
+            // gate is held here.
+            refreshPermissionState()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -83,22 +103,53 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         setContent {
+            val cameraPermitted by cameraGranted.collectAsStateWithLifecycle()
             SkyScreen(
                 states = engine.state,
                 onTapAircraft = engine::pin,
                 onRequestPermissions = ::requestMissingPermissions,
                 onPreviewAspectRatio = { ratio -> previewAspectRatio.value = ratio?.toDouble() },
+                cameraPermissionGranted = cameraPermitted,
             )
         }
 
+        refreshPermissionState()
         requestMissingPermissions()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // The user may have granted or revoked something in Settings while away.
+        refreshPermissionState()
+    }
+
+    private fun refreshPermissionState() {
+        cameraGranted.value = isGranted(Manifest.permission.CAMERA)
+    }
+
+    private fun isGranted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
     private fun requestMissingPermissions() {
-        val missing = REQUIRED_PERMISSIONS.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        val missing = REQUIRED_PERMISSIONS.filterNot(::isGranted)
+        if (missing.isEmpty()) return
+
+        // Once a permission has been refused firmly enough, the system stops
+        // showing the dialog and `launch` becomes a no-op — a button that does
+        // nothing, which is what a user reads as a broken app. Send them to the
+        // one place that can still change the answer.
+        if (hasRequested && missing.none(::shouldShowRequestPermissionRationale)) {
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", packageName, null),
+                ),
+            )
+            return
         }
-        if (missing.isNotEmpty()) permissionLauncher.launch(missing.toTypedArray())
+
+        hasRequested = true
+        permissionLauncher.launch(missing.toTypedArray())
     }
 
     /**

@@ -64,15 +64,30 @@ internal fun BlockingStatus(
     status: SkyStatus,
     onRequestPermissions: () -> Unit,
     modifier: Modifier = Modifier,
+    cameraPermissionGranted: Boolean = false,
 ) {
     when (status) {
-        SkyStatus.NeedsCameraPermission -> MessageSheet(
-            title = stringResource(R.string.perm_camera_title),
-            body = stringResource(R.string.perm_camera_body),
-            accent = Instrument.Phosphor,
-            modifier = modifier,
-            action = stringResource(R.string.perm_grant) to onRequestPermissions,
-        )
+        // The engine infers this from having no field of view, which is also true
+        // in the second before the camera has reported its shape. Only the Activity
+        // knows whether the permission is actually missing, so when it is granted
+        // this is a wait, not a refusal — and it must not block, because blocking
+        // would tear down the very camera we are waiting on.
+        SkyStatus.NeedsCameraPermission -> if (cameraPermissionGranted) {
+            MessageSheet(
+                title = stringResource(R.string.camera_starting_title),
+                body = stringResource(R.string.camera_starting_body),
+                accent = Instrument.Phosphor,
+                modifier = modifier,
+            )
+        } else {
+            MessageSheet(
+                title = stringResource(R.string.perm_camera_title),
+                body = stringResource(R.string.perm_camera_body),
+                accent = Instrument.Phosphor,
+                modifier = modifier,
+                action = stringResource(R.string.perm_grant) to onRequestPermissions,
+            )
+        }
 
         SkyStatus.NeedsLocationPermission -> MessageSheet(
             title = stringResource(R.string.perm_location_title),

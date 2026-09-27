@@ -135,4 +135,7 @@
     <string name="cardinal_e_short">E</string>
     <string name="cardinal_s_short">S</string>
     <string name="cardinal_w_short">O</string>
+    <string name="camera_starting_title">Démarrage de la caméra</string>
+    <string name="camera_starting_body">En attente de la caméra pour savoir ce qu’elle voit.</string>
+    <string name="perm_open_settings">Ouvrir les paramètres</string>
 </resources>

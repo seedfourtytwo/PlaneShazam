@@ -133,4 +133,7 @@
     <string name="cardinal_e_short">E</string>
     <string name="cardinal_s_short">S</string>
     <string name="cardinal_w_short">W</string>
+    <string name="camera_starting_title">Starting the camera</string>
+    <string name="camera_starting_body">Waiting for the camera to report what it can see.</string>
+    <string name="perm_open_settings">Open settings</string>
 </resources>
