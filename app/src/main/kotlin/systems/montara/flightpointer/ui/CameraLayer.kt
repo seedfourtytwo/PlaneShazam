@@ -8,7 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,8 +24,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.suspendCancellableCoroutine
 import systems.montara.flightpointer.R
+import kotlin.coroutines.resume
 
 /**
  * The live camera image the whole app is drawn on top of.
@@ -88,40 +93,47 @@ internal fun CameraLayer(
         }
     }
 
-    DisposableEffect(previewView, lifecycleOwner) {
-        var disposed = false
-        var bound: ProcessCameraProvider? = null
-        val pending = ProcessCameraProvider.getInstance(context)
-        pending.addListener(
-            {
-                if (!disposed) {
-                    val provider = runCatching { pending.get() }.getOrNull()
-                    val preview = Preview.Builder().build()
-                    preview.surfaceProvider = previewView.surfaceProvider
-                    val camera = provider?.let {
-                        runCatching {
-                            it.unbindAll()
-                            it.bindToLifecycle(
-                                lifecycleOwner,
-                                CameraSelector.DEFAULT_BACK_CAMERA,
-                                preview,
-                            )
-                        }.getOrNull()
-                    }
-                    if (camera == null) {
-                        failedToStart = true
-                    } else {
-                        bound = provider
-                        displayedAspectRatio.value = preview.displayedAspectRatio()
-                    }
-                }
-            },
-            ContextCompat.getMainExecutor(context),
-        )
-        onDispose {
-            disposed = true
-            bound?.unbindAll()
-            displayedAspectRatio.value = null
+    // Bind and unbind with the lifecycle explicitly, rather than binding once and
+    // trusting the camera to reattach itself.
+    //
+    // Leaving the app and coming back froze the preview on its last frame. A
+    // Preview use case bound once holds on to a surface that does not survive the
+    // window going away, so on return the camera was live and painting into
+    // nothing. `repeatOnLifecycle` tears this block down at ON_STOP and runs it
+    // again at ON_START, so every return builds a fresh use case and hands it a
+    // fresh surface.
+    LaunchedEffect(previewView, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val provider = cameraProvider(context)
+            val preview = Preview.Builder().build()
+            preview.surfaceProvider = previewView.surfaceProvider
+
+            val camera = provider?.let {
+                runCatching {
+                    it.unbindAll()
+                    it.bindToLifecycle(
+                        lifecycleOwner,
+                        CameraSelector.DEFAULT_BACK_CAMERA,
+                        preview,
+                    )
+                }.getOrNull()
+            }
+
+            if (camera == null) {
+                failedToStart = true
+            } else {
+                failedToStart = false
+                // Only ever set to a real measurement. Clearing it on the way out
+                // would drop the field of view every time the phone is pocketed,
+                // and the shape of the preview does not change between visits.
+                preview.displayedAspectRatio()?.let { displayedAspectRatio.value = it }
+            }
+
+            try {
+                awaitCancellation()
+            } finally {
+                provider?.unbindAll()
+            }
         }
     }
 
@@ -139,6 +151,16 @@ internal fun CameraLayer(
         }
     }
 }
+
+/** The process-wide camera provider, or null if this device will not give us one. */
+private suspend fun cameraProvider(context: android.content.Context): ProcessCameraProvider? =
+    suspendCancellableCoroutine { continuation ->
+        val pending = ProcessCameraProvider.getInstance(context)
+        pending.addListener(
+            { continuation.resume(runCatching { pending.get() }.getOrNull()) },
+            ContextCompat.getMainExecutor(context),
+        )
+    }
 
 /**
  * Width over height of the image as the user sees it.
