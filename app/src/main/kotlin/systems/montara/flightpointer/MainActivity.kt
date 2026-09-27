@@ -120,6 +120,8 @@ class MainActivity : ComponentActivity() {
         val REQUIRED_PERMISSIONS = listOf(
             Manifest.permission.CAMERA,
             Manifest.permission.ACCESS_FINE_LOCATION,
+            // Declared and requested together; see the manifest for why.
+            Manifest.permission.ACCESS_COARSE_LOCATION,
         )
     }
 }

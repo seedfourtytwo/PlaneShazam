@@ -124,7 +124,7 @@ fun SkyScreen(
                 CompassWarning(state.orientationAccuracy)
             }
             Spacer(Modifier.weight(1f))
-            BottomChrome(state = state)
+            BottomChrome(state = state, onTapAircraft = onTapAircraft)
         }
 
         // States where aiming the phone achieves nothing until the user acts.
@@ -154,7 +154,7 @@ private fun SkyStatus.showsChrome(): Boolean = when (this) {
  * using it.
  */
 @Composable
-private fun BottomChrome(state: SkyState) {
+private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
     val status = state.status
     val pinned = state.pinned?.let { hex -> state.inCone.firstOrNull { it.candidate.hex == hex } }
     Column(
@@ -181,7 +181,13 @@ private fun BottomChrome(state: SkyState) {
                 }
             }
             when (status) {
-                is SkyStatus.NothingInView -> NothingInViewStrip(status, state.nearby)
+                is SkyStatus.NothingInView -> NothingInViewStrip(
+                    status = status,
+                    nearby = state.nearby,
+                    pinned = state.pinned,
+                    pointingAzimuthDegrees = state.pointingAzimuthDegrees,
+                    onTapAircraft = onTapAircraft,
+                )
 
                 SkyStatus.WaitingForFix -> StatusStrip(
                     title = stringResource(R.string.waiting_fix_title),

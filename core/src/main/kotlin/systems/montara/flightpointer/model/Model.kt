@@ -92,9 +92,18 @@ data class SkyPosition(
     val slantRangeMeters: Double,
 )
 
-/** Traffic placed in the observer's sky, with how far off-centre it is. */
+/**
+ * Traffic placed in the observer's sky, with how far off-centre it is.
+ *
+ * @param angularSizeArcminutes how big the airframe looks from here, estimated
+ *   from its type code and slant range — the number the visibility rule judged
+ *   it by, carried out so the UI can say "too small to see with the naked eye"
+ *   instead of silently hiding something. `NaN` when it was never estimated,
+ *   which a UI should read as "no opinion" and not as "too small".
+ */
 data class Candidate(
     val traffic: Traffic,
     val sky: SkyPosition,
     val separationDegrees: Double,
+    val angularSizeArcminutes: Double = Double.NaN,
 )

@@ -71,10 +71,37 @@
     <string name="nothing_body_empty">Tout fonctionne : il n\'y a simplement aucun avion à portée pour l\'instant.</string>
     <string name="nothing_nearest">Le plus proche est au %1$s</string>
     <string name="nothing_bearing">azimut %1$s</string>
+    <string name="nothing_nearest_turn">Le plus proche : %1$s</string>
     <string name="nothing_no_bearing">Balayez lentement le ciel pour en accrocher un.</string>
     <string name="cd_bearing_dial">L\'avion le plus proche se trouve au %1$s</string>
     <string name="joined_three">%1$s · %2$s · %3$s</string>
     <string name="joined_two">%1$s · %2$s</string>
+
+    <!--
+      Où tourner. Relatif à la direction que vise déjà le téléphone : les mots
+      changent donc quand on pivote, contrairement à un azimut. Plages larges à
+      dessein : la boussole tremble, et une formule qui clignote pendant que le
+      téléphone est immobile est pire qu\'une formule grossière mais stable.
+    -->
+    <string name="turn_ahead">presque droit devant</string>
+    <string name="turn_slight_left">légèrement sur votre gauche</string>
+    <string name="turn_slight_right">légèrement sur votre droite</string>
+    <string name="turn_left">tournez à gauche</string>
+    <string name="turn_right">tournez à droite</string>
+    <string name="turn_behind_left">derrière vous, sur la gauche</string>
+    <string name="turn_behind_right">derrière vous, sur la droite</string>
+    <string name="turn_behind">droit derrière vous</string>
+    <string name="cd_relative_arrow">Avion le plus proche : %1$s</string>
+
+    <!-- La liste détaillée : une ligne par avion, pour pouvoir les distinguer -->
+    <string name="nearby_bearing">%1$s %2$s</string>
+    <string name="nearby_compass_only">Le téléphone est trop près de la verticale pour savoir dans quelle direction vous êtes tourné : ce sont donc des azimuts, pas des virages.</string>
+    <string name="cd_nearby_row">Appareil %1$s, à %2$s, %3$s</string>
+    <plurals name="nearby_more">
+        <item quantity="one">+%1$d autre, plus loin sur les côtés</item>
+        <item quantity="other">+%1$d autres, plus loin sur les côtés</item>
+        <item quantity="many">+%1$d d\'autres, plus loin sur les côtés</item>
+    </plurals>
     <plurals name="others_in_cone">
         <item quantity="one">%1$d autre dans le cône — touchez-le pour l\'épingler</item>
         <item quantity="other">%1$d autres dans le cône — touchez-en un pour l\'épingler</item>

@@ -54,7 +54,8 @@ internal fun fixAt(
 internal fun trafficOf(
     fix: Fix,
     hex: String = "400001",
-): Traffic = Traffic(aircraft = Aircraft(hex = IcaoHex(hex)), callsign = null, fix = fix)
+    typeCode: String? = null,
+): Traffic = Traffic(aircraft = Aircraft(hex = IcaoHex(hex), typeCode = typeCode), callsign = null, fix = fix)
 
 class SkyGeometryTest {
     private val observer = observerAt()

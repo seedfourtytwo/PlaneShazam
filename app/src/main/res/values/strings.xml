@@ -72,10 +72,36 @@
     <string name="nothing_body_empty">Everything is working — there is simply no aircraft within range at the moment.</string>
     <string name="nothing_nearest">Nearest is to the %1$s</string>
     <string name="nothing_bearing">bearing %1$s</string>
+    <string name="nothing_nearest_turn">Nearest: %1$s</string>
     <string name="nothing_no_bearing">Sweep slowly across the sky to pick one up.</string>
     <string name="cd_bearing_dial">Nearest aircraft lies to the %1$s</string>
     <string name="joined_three">%1$s · %2$s · %3$s</string>
     <string name="joined_two">%1$s · %2$s</string>
+
+    <!--
+      Which way to turn. Relative to where the phone is already pointed, so the
+      words change as the user turns — unlike a compass bearing, which does not.
+      Wide bands on purpose: the compass wobbles, and a phrase that flickers while
+      the phone sits still is worse than a coarse one that holds still.
+    -->
+    <string name="turn_ahead">almost straight ahead</string>
+    <string name="turn_slight_left">just to your left</string>
+    <string name="turn_slight_right">just to your right</string>
+    <string name="turn_left">turn left</string>
+    <string name="turn_right">turn right</string>
+    <string name="turn_behind_left">behind you, to the left</string>
+    <string name="turn_behind_right">behind you, to the right</string>
+    <string name="turn_behind">directly behind you</string>
+    <string name="cd_relative_arrow">Nearest aircraft: %1$s</string>
+
+    <!-- The itemised nearby list: one row per aircraft, so three can be told apart. -->
+    <string name="nearby_bearing">%1$s %2$s</string>
+    <string name="nearby_compass_only">Phone is aimed too near straight up to tell which way you are facing, so these are compass bearings, not turns.</string>
+    <string name="cd_nearby_row">Aircraft %1$s, %2$s away, %3$s</string>
+    <plurals name="nearby_more">
+        <item quantity="one">+%1$d more, further round</item>
+        <item quantity="other">+%1$d more, further round</item>
+    </plurals>
     <plurals name="others_in_cone">
         <item quantity="one">%1$d other in the cone — tap it to pin it</item>
         <item quantity="other">%1$d others in the cone — tap one to pin it</item>

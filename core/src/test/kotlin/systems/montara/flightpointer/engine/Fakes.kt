@@ -96,6 +96,10 @@ fun feedSuccess(
  * Traffic [groundKm] away from the observer on the given [bearingDegrees], at
  * [altitudeMeters]. Standing still by default, so that a test which does not
  * care about dead reckoning gets a bubble that stays put.
+ *
+ * An A320 unless told otherwise: the visibility rule is an angular size rule, so
+ * a fake with no type code would be sized by a deliberately pessimistic default
+ * and engine tests about status and pinning would start depending on it.
  */
 fun trafficAt(
     hex: String,
@@ -106,6 +110,7 @@ fun trafficAt(
     trackDegrees: Double = 90.0,
     ageSeconds: Double = 0.0,
     callsign: String? = "TST123",
+    typeCode: String? = "A320",
 ): Traffic {
     val at = Geodesy.advance(
         lat = OBSERVER_LATITUDE,
@@ -115,7 +120,7 @@ fun trafficAt(
         seconds = 1.0,
     )
     return Traffic(
-        aircraft = Aircraft(hex = IcaoHex(hex)),
+        aircraft = Aircraft(hex = IcaoHex(hex), typeCode = typeCode),
         callsign = callsign?.let(::Callsign),
         fix = Fix(
             latitude = at.latitude,

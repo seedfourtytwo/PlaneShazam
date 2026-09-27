@@ -3,7 +3,15 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!--
+      Both, always. Android requires COARSE to be declared alongside FINE; asking
+      for FINE on its own can have the request ignored, and the user is offered the
+      precise/approximate choice regardless. Approximate is useless here — it puts
+      the observer a block away and takes every bearing with it — so the app checks
+      at runtime which one it was actually given.
+    -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
     <uses-feature android:name="android.hardware.location.gps" android:required="true" />

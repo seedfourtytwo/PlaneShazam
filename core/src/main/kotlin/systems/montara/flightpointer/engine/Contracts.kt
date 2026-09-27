@@ -149,6 +149,15 @@ data class SkyState(
      * the UI admit to showing a prediction rather than a measurement.
      */
     val positionsAgeMillis: Long? = null,
+    /**
+     * The true bearing the rear camera currently points along, when it is known.
+     *
+     * Without it the UI can only state where an aircraft is in absolute terms
+     * ("bearing 047") and the user has to do the subtraction themselves while
+     * holding a phone up. With it, a direction becomes "turn left", and the arrow
+     * moves as they turn — which is the whole point of the arrow.
+     */
+    val pointingAzimuthDegrees: Double? = null,
 )
 
 /**

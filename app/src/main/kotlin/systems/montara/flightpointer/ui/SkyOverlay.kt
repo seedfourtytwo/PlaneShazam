@@ -383,9 +383,14 @@ private fun EdgeIndicator(
 }
 
 /**
- * The answer to "what is that": where it came from and where it is going, what
- * it is, and the four numbers. Metric throughout, because the person holding the
+ * The answer to "what is that": what it is, where it came from and where it is
+ * going, and the four numbers. Metric throughout, because the person holding the
  * phone is not a pilot.
+ *
+ * What leads is [Readouts.identification]'s decision, not this layout's: a route
+ * when there is one, the aircraft type when there is not. The first field test was
+ * aimed at a private Citation and got "Route unknown" in the largest type on the
+ * card, above everything the app did know.
  */
 @Composable
 internal fun AircraftReadout(
@@ -397,6 +402,7 @@ internal fun AircraftReadout(
     val resources = LocalResources.current
     val fix = candidate.traffic.fix
     val track = Readouts.trackOrNull(fix)
+    val identification = Readouts.identification(resources, candidate, route)
     InstrumentPanel(
         modifier = modifier.widthIn(max = 272.dp),
         accent = if (pinned) Instrument.Caution.copy(alpha = 0.8f) else Instrument.Hairline,
@@ -428,17 +434,13 @@ internal fun AircraftReadout(
                 )
             }
             Text(
-                text = Readouts.route(resources, route, candidate.traffic.callsign != null),
+                text = identification.headline,
                 style = Instrument.Headline,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(
-                    R.string.joined_two,
-                    Readouts.type(resources, candidate.traffic.aircraft),
-                    Readouts.identity(candidate.traffic.aircraft),
-                ),
+                text = identification.detail,
                 style = Instrument.ReadoutSmall.copy(color = Instrument.TextSecondary),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -543,7 +545,8 @@ internal fun TrackDial(degrees: Double?, size: Dp, modifier: Modifier = Modifier
     }
 }
 
-private fun shortType(resources: Resources, candidate: Candidate): String =
+/** The type in as few characters as possible: the code, for a one-line tag or row. */
+internal fun shortType(resources: Resources, candidate: Candidate): String =
     candidate.traffic.aircraft.typeCode?.takeIf { it.isNotBlank() }
         ?: Readouts.type(resources, candidate.traffic.aircraft)
 

@@ -216,6 +216,20 @@ class SkyEngine(
         val fresh = feed.freshSuccess(now)
         val attribution = fresh?.let(::attributionOf)
 
+        // Where the camera points, independent of whether we know where on Earth
+        // we are: the UI needs it to turn an absolute bearing into "turn left".
+        // Null when the phone is aimed at the zenith, where the horizontal
+        // component vanishes and the azimuth is both meaningless and violently
+        // unstable — exactly the attitude this app is held in.
+        val pointing = (orientation as? OrientationReading.Available)?.orientation?.let {
+            val axis = cameraAxis(it.rotationMatrix)
+            if (hypot(axis.x, axis.y) < ZENITH_EPSILON) {
+                null
+            } else {
+                Geodesy.normalizeDegrees(atan2(axis.x, axis.y) * RAD_TO_DEG)
+            }
+        }
+
         fun state(
             status: SkyStatus,
             inCone: List<ProjectedCandidate> = emptyList(),
@@ -228,6 +242,7 @@ class SkyEngine(
             pinned = pinned,
             orientationAccuracy = accuracy,
             attribution = attribution,
+            pointingAzimuthDegrees = pointing,
         )
 
         if (fov == null) return state(SkyStatus.NeedsCameraPermission)
@@ -419,6 +434,9 @@ class SkyEngine(
         private const val WHOLE_SKY_DEGREES: Double = 180.0
 
         private const val RAD_TO_DEG: Double = 180.0 / Math.PI
+
+        /** Below this horizontal component the camera is effectively at the zenith. */
+        private const val ZENITH_EPSILON: Double = 1e-3
 
         private val LINK = Regex("https?://\\S+")
 

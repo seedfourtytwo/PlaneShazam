@@ -96,6 +96,31 @@ private fun PreviewPinned() {
 }
 
 /**
+ * Pinned, with no route to show — the field test's private jet.
+ *
+ * The card leads with the type, which the app does know, and mentions the missing
+ * route quietly on the line below. "Route unknown" in the largest type on the card,
+ * above the type, the registration and the distance, is what this preview exists to
+ * stop coming back.
+ */
+@Preview(name = "Pinned · route unknown", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewPinnedRouteUnknown() {
+    val pinned = citation()
+    PreviewScreen(
+        SkyState(
+            status = SkyStatus.Tracking,
+            inCone = listOf(projected(pinned, x = 0.46, y = 0.34)),
+            pinned = pinned.traffic.aircraft.hex,
+            orientationAccuracy = OrientationAccuracy.HIGH,
+            attribution = ADSB_FI,
+            positionsAgeMillis = 2_400L,
+            pointingAzimuthDegrees = 311.0,
+        ),
+    )
+}
+
+/**
  * Everything that can be absent, absent at once: no callsign so no route, no
  * type, no registration, and no track — which must read as "not transmitted"
  * rather than as an arrow pointing north.
@@ -166,8 +191,15 @@ private fun PreviewCompassUnreliable() {
 
 /**
  * The state that makes the app usable: working perfectly, pointed at empty sky.
- * It says how many aircraft are around, which way the nearest one lies, and what
- * to look for once the phone is swung round.
+ *
+ * The one the field test complained about, and the one to look at first. Three
+ * aircraft, three rows, three arrows — each turned by how far *this* user must
+ * pivot, not by a compass bearing — and three different kinds of name, because
+ * that is what the feed hands over: a callsign, a registration with no callsign at
+ * all, and an airframe that transmits nothing but its hex.
+ *
+ * Facing 015°, so the rows read right (+32°), left (-64°) and behind (+190° →
+ * -170°). The order is the engine's: how far round each one is, nearest turn first.
  */
 @Preview(name = "Nothing in view · 3 nearby", device = PIXEL_9, showBackground = true)
 @Composable
@@ -176,13 +208,85 @@ private fun PreviewNothingInView() {
         SkyState(
             status = SkyStatus.NothingInView(nearbyCount = 3, nearestBearingDegrees = 47.0),
             nearby = listOf(
-                candidateAt(ryanair(), azimuth = 47.0, rangeKm = 14.2),
-                candidateAt(airFrance(), azimuth = 205.0, rangeKm = 22.8),
-                candidateAt(cargo(), azimuth = 311.0, rangeKm = 38.1),
+                candidateAt(ryanair(), azimuth = 47.0, rangeKm = 14.2, separation = 34.0),
+                candidateAt(citation(), azimuth = 311.0, rangeKm = 22.8, separation = 66.0),
+                candidateAt(unknownAircraft(), azimuth = 205.0, rangeKm = 38.1, separation = 172.0),
             ),
             orientationAccuracy = OrientationAccuracy.HIGH,
             attribution = ADSB_FI,
             positionsAgeMillis = 2_400L,
+            pointingAzimuthDegrees = 15.0,
+        ),
+    )
+}
+
+/** One nearby aircraft: a heading of one, a single row, no overflow line. */
+@Preview(name = "Nothing in view · 1 nearby", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewOneNearby() {
+    PreviewScreen(
+        SkyState(
+            status = SkyStatus.NothingInView(nearbyCount = 1, nearestBearingDegrees = 8.0),
+            nearby = listOf(candidateAt(ryanair(), azimuth = 8.0, rangeKm = 9.6, separation = 12.0)),
+            orientationAccuracy = OrientationAccuracy.HIGH,
+            attribution = ADSB_FI,
+            positionsAgeMillis = 2_400L,
+            pointingAzimuthDegrees = 352.0,
+        ),
+    )
+}
+
+/**
+ * Six nearby: four rows and a count of the rest.
+ *
+ * The cut is at the bottom of the list on purpose — the list is ordered by how far
+ * the user must turn, so what gets dropped is what they are least likely to turn
+ * towards. A sixth row would push the camera off the screen to show it.
+ */
+@Preview(name = "Nothing in view · overflow (6)", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewNearbyOverflow() {
+    PreviewScreen(
+        SkyState(
+            status = SkyStatus.NothingInView(nearbyCount = 6, nearestBearingDegrees = 30.0),
+            nearby = listOf(
+                candidateAt(ryanair(), azimuth = 30.0, rangeKm = 7.4, separation = 18.0),
+                candidateAt(citation(), azimuth = 66.0, rangeKm = 19.0, separation = 51.0),
+                candidateAt(airFrance(), azimuth = 128.0, rangeKm = 31.5, separation = 109.0),
+                candidateAt(businessJet(), azimuth = 214.0, rangeKm = 24.6, separation = 148.0),
+                candidateAt(cargo(), azimuth = 259.0, rangeKm = 41.2, separation = 163.0),
+                candidateAt(unknownAircraft(), azimuth = 298.0, rangeKm = 18.3, separation = 171.0),
+            ),
+            orientationAccuracy = OrientationAccuracy.HIGH,
+            attribution = ADSB_FI,
+            positionsAgeMillis = 2_400L,
+            pointingAzimuthDegrees = 12.0,
+        ),
+    )
+}
+
+/**
+ * The phone aimed at the zenith, where its own azimuth is meaningless.
+ *
+ * No turn can be computed, so none is claimed: the dial goes back to north-up, the
+ * rows give compass bearings, and a line above them says in words why — rather than
+ * an arrow that looks like an instruction and is not one.
+ */
+@Preview(name = "Nothing in view · straight up", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewNearbyZenith() {
+    PreviewScreen(
+        SkyState(
+            status = SkyStatus.NothingInView(nearbyCount = 3, nearestBearingDegrees = 47.0),
+            nearby = listOf(
+                candidateAt(ryanair(), azimuth = 47.0, rangeKm = 14.2, separation = 34.0),
+                candidateAt(citation(), azimuth = 311.0, rangeKm = 22.8, separation = 66.0),
+                candidateAt(unknownAircraft(), azimuth = 205.0, rangeKm = 38.1, separation = 172.0),
+            ),
+            orientationAccuracy = OrientationAccuracy.HIGH,
+            attribution = ADSB_FI,
+            positionsAgeMillis = 2_400L,
+            pointingAzimuthDegrees = null,
         ),
     )
 }
@@ -361,9 +465,23 @@ private fun projected(
     route = PREVIEW_ROUTES[candidate.traffic.callsign?.value],
 )
 
-private fun candidateAt(candidate: Candidate, azimuth: Double, rangeKm: Double): Candidate =
+/**
+ * A nearby aircraft as the engine would hand it over.
+ *
+ * [separation] is not decoration: the engine sorts `nearby` by it, so it is what
+ * decides the order of the rows and which of them the overflow line stands for. It
+ * is a little larger than the bare difference in azimuth would suggest, because the
+ * real thing is an angle in three dimensions and the phone is tilted up.
+ */
+private fun candidateAt(
+    candidate: Candidate,
+    azimuth: Double,
+    rangeKm: Double,
+    separation: Double = candidate.separationDegrees,
+): Candidate =
     candidate.copy(
         sky = candidate.sky.copy(azimuthDegrees = azimuth, slantRangeMeters = rangeKm * 1000.0),
+        separationDegrees = separation,
     )
 
 private fun airFrance(): Candidate = candidate(
@@ -412,6 +530,27 @@ private fun businessJet(): Candidate = candidate(
     azimuth = 122.0,
     separation = 5.0,
     ageSeconds = 6.0,
+)
+
+/**
+ * The aircraft the first field test actually found: a private jet, no published
+ * route, and — as light aviation often does — no callsign transmitted either, so
+ * the registration is the only name it has.
+ */
+private fun citation(): Candidate = candidate(
+    hex = "3985ab",
+    callsign = null,
+    registration = "F-HCJT",
+    typeCode = "C25A",
+    typeDescription = "Cessna Citation CJ2+",
+    rangeKm = 22.8,
+    altitudeM = 8_500.0,
+    speedKmh = 690.0,
+    trackDegrees = 203.0,
+    elevation = 24.0,
+    azimuth = 311.0,
+    separation = 4.2,
+    ageSeconds = 3.0,
 )
 
 private fun cargo(): Candidate = candidate(

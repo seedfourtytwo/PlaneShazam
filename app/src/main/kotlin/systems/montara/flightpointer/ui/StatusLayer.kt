@@ -21,11 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -33,7 +31,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -204,129 +201,6 @@ internal fun StatusStrip(
                 Text(body, style = Instrument.Body.copy(color = Instrument.TextPrimary))
             }
             if (trailing != null) trailing()
-        }
-    }
-}
-
-/**
- * Pointed at empty sky, everything working.
- *
- * The point of this state is to stop the user waving the phone around hoping. It
- * says how many aircraft are within range and which way the nearest one lies, so
- * there is a direction to turn towards.
- */
-@Composable
-internal fun NothingInViewStrip(
-    status: SkyStatus.NothingInView,
-    nearby: List<Candidate>,
-    modifier: Modifier = Modifier,
-) {
-    val resources = LocalResources.current
-    val bearing = status.nearestBearingDegrees
-    val body = when {
-        status.nearbyCount <= 0 -> stringResource(R.string.nothing_body_empty)
-        bearing == null -> stringResource(R.string.nothing_no_bearing)
-        else -> stringResource(
-            R.string.joined_two,
-            stringResource(R.string.nothing_nearest, Readouts.cardinal(resources, bearing)),
-            stringResource(R.string.nothing_bearing, Readouts.degreesText(resources, bearing)),
-        )
-    }
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        StatusStrip(
-            title = if (status.nearbyCount > 0) {
-                pluralStringResource(R.plurals.nearby_count, status.nearbyCount, status.nearbyCount)
-            } else {
-                stringResource(R.string.nothing_title)
-            },
-            body = body,
-            accent = Instrument.Phosphor,
-            trailing = bearing?.let { { BearingDial(degrees = it, size = 54.dp) } },
-        )
-        // The two or three closest, so "somewhere over there" becomes something
-        // specific to look for once the phone is swung round.
-        val closest = remember(nearby) { nearby.sortedBy { it.sky.slantRangeMeters }.take(3) }
-        if (closest.isNotEmpty()) {
-            InstrumentPanel(
-                modifier = Modifier.fillMaxWidth(),
-                accent = Instrument.HairlineFaint,
-                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    closest.forEach { candidate ->
-                        Text(
-                            text = stringResource(
-                                R.string.joined_three,
-                                Readouts.title(candidate),
-                                Readouts.distance(resources, candidate.sky.slantRangeMeters),
-                                Readouts.cardinal(resources, candidate.sky.azimuthDegrees),
-                            ),
-                            style = Instrument.ReadoutSmall.copy(color = Instrument.TextSecondary),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Which way to turn, north-up, with a long needle.
- *
- * It has to be north-up rather than phone-up: [SkyStatus.NothingInView] gives a
- * true bearing and the state carries no reading of where the phone is currently
- * aimed, so a "turn left" arrow would be invented. North-up plus the bearing
- * spelled out in words is what the data actually supports.
- */
-@Composable
-internal fun BearingDial(degrees: Double, size: Dp, modifier: Modifier = Modifier) {
-    val resources = LocalResources.current
-    val description = stringResource(R.string.cd_bearing_dial, Readouts.cardinal(resources, degrees))
-    Canvas(modifier.size(size).semanticsLabel(description)) {
-        val radius = this.size.minDimension / 2f - 1.dp.toPx()
-        val centre = this.size.center
-        drawCircle(
-            color = Instrument.HairlineFaint,
-            radius = radius,
-            center = centre,
-            style = Stroke(width = 1.dp.toPx()),
-        )
-        // Quarter ticks, the north one longer so the dial can be oriented.
-        for (quarter in 0..3) {
-            rotate(degrees = quarter * 90f, pivot = centre) {
-                val length = if (quarter == 0) radius * 0.34f else radius * 0.18f
-                drawLine(
-                    color = if (quarter == 0) Instrument.TextPrimary else Instrument.HairlineFaint,
-                    start = centre - Offset(0f, radius),
-                    end = centre - Offset(0f, radius - length),
-                    strokeWidth = 1.dp.toPx(),
-                )
-            }
-        }
-        rotate(degrees = degrees.toFloat(), pivot = centre) {
-            val tip = centre - Offset(0f, radius * 0.82f)
-            val stroke = 2.dp.toPx()
-            drawLine(Instrument.Phosphor, centre, tip, stroke, StrokeCap.Round)
-            drawLine(
-                Instrument.Phosphor,
-                tip,
-                tip + Offset(-radius * 0.26f, radius * 0.3f),
-                stroke,
-                StrokeCap.Round,
-            )
-            drawLine(
-                Instrument.Phosphor,
-                tip,
-                tip + Offset(radius * 0.26f, radius * 0.3f),
-                stroke,
-                StrokeCap.Round,
-            )
-            drawCircle(Instrument.Phosphor, radius = 1.5.dp.toPx(), center = centre)
         }
     }
 }
