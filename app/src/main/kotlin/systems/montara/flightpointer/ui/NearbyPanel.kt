@@ -69,8 +69,16 @@ internal fun NothingInViewStrip(
     // distance would put an aircraft behind the user above one just off the edge of
     // the screen. The status carries the same bearing, and is the fallback only so
     // that a count without a list still says something.
-    val nearest = nearby.firstOrNull()?.sky?.azimuthDegrees ?: status.nearestBearingDegrees
-    val nearestDirection = nearest?.let { direction(it, pointingAzimuthDegrees) }
+    // The big arrow follows the aircraft the user chose, if they chose one.
+    //
+    // Pointing it at whatever happens to be nearest while a different aircraft is
+    // selected below makes the arrow contradict the selection — the user turns to
+    // follow it and finds the wrong aeroplane. A selection beats a default.
+    val chosen = nearby.firstOrNull { it.traffic.aircraft.hex == pinned }
+    val target = chosen ?: nearby.firstOrNull()
+    val targetLabel = target?.let { Readouts.title(it) }
+    val headingBearing = target?.sky?.azimuthDegrees ?: status.nearestBearingDegrees
+    val nearestDirection = headingBearing?.let { direction(it, pointingAzimuthDegrees) }
 
     val body = when (nearestDirection) {
         null -> if (status.nearbyCount > 0) {
@@ -79,16 +87,32 @@ internal fun NothingInViewStrip(
             stringResource(R.string.nothing_body_empty)
         }
 
-        is Direction.Turn -> stringResource(
-            R.string.nothing_nearest_turn,
-            Readouts.turnWords(resources, nearestDirection.degrees),
-        )
+        is Direction.Turn -> if (chosen != null && targetLabel != null) {
+            stringResource(
+                R.string.nothing_pinned_turn,
+                targetLabel,
+                Readouts.turnWords(resources, nearestDirection.degrees),
+            )
+        } else {
+            stringResource(
+                R.string.nothing_nearest_turn,
+                Readouts.turnWords(resources, nearestDirection.degrees),
+            )
+        }
 
         // No turn can be stated, so the honest thing is the compass bearing this
         // panel has always shown, on the north-up dial that matches it.
         is Direction.Compass -> stringResource(
             R.string.joined_two,
-            stringResource(R.string.nothing_nearest, Readouts.cardinal(resources, nearestDirection.degrees)),
+            if (chosen != null && targetLabel != null) {
+                stringResource(
+                    R.string.nothing_pinned_compass,
+                    targetLabel,
+                    Readouts.cardinal(resources, nearestDirection.degrees),
+                )
+            } else {
+                stringResource(R.string.nothing_nearest, Readouts.cardinal(resources, nearestDirection.degrees))
+            },
             stringResource(R.string.nothing_bearing, Readouts.degreesText(resources, nearestDirection.degrees)),
         )
     }
@@ -109,13 +133,24 @@ internal fun NothingInViewStrip(
             trailing = nearestDirection?.let {
                 {
                     when (it) {
+                        // Amber when it is following the selected aircraft, so the
+                        // arrow and the highlighted row read as the same thing.
                         is Direction.Turn -> RelativeArrow(
                             turnDegrees = it.degrees,
                             size = DIAL_SIZE,
-                            description = stringResource(
-                                R.string.cd_relative_arrow,
-                                Readouts.turnWords(resources, it.degrees),
-                            ),
+                            tint = if (chosen != null) Instrument.Caution else Instrument.Phosphor,
+                            description = if (chosen != null && targetLabel != null) {
+                                stringResource(
+                                    R.string.cd_relative_arrow_pinned,
+                                    targetLabel,
+                                    Readouts.turnWords(resources, it.degrees),
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.cd_relative_arrow,
+                                    Readouts.turnWords(resources, it.degrees),
+                                )
+                            },
                         )
 
                         is Direction.Compass -> BearingDial(degrees = it.degrees, size = DIAL_SIZE)

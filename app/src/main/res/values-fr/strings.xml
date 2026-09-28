@@ -138,4 +138,7 @@
     <string name="camera_starting_title">Démarrage de la caméra</string>
     <string name="camera_starting_body">En attente de la caméra pour savoir ce qu’elle voit.</string>
     <string name="perm_open_settings">Ouvrir les paramètres</string>
+    <string name="nothing_pinned_turn">%1$s : %2$s</string>
+    <string name="nothing_pinned_compass">%1$s est vers le %2$s</string>
+    <string name="cd_relative_arrow_pinned">Appareil sélectionné %1$s : %2$s</string>
 </resources>

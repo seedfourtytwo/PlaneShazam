@@ -136,4 +136,7 @@
     <string name="camera_starting_title">Starting the camera</string>
     <string name="camera_starting_body">Waiting for the camera to report what it can see.</string>
     <string name="perm_open_settings">Open settings</string>
+    <string name="nothing_pinned_turn">%1$s: %2$s</string>
+    <string name="nothing_pinned_compass">%1$s is to the %2$s</string>
+    <string name="cd_relative_arrow_pinned">Selected aircraft %1$s: %2$s</string>
 </resources>
