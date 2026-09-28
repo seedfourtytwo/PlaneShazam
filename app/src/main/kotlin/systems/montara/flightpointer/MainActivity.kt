@@ -14,8 +14,10 @@ import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.onEach
 import systems.montara.flightpointer.device.AndroidLocationProvider
 import systems.montara.flightpointer.device.AndroidOrientationProvider
@@ -23,6 +25,8 @@ import systems.montara.flightpointer.device.Camera2FieldOfViewProvider
 import systems.montara.flightpointer.engine.LocationProvider
 import systems.montara.flightpointer.engine.LocationReading
 import systems.montara.flightpointer.engine.ObserverFix
+import systems.montara.flightpointer.engine.OrientationProvider
+import systems.montara.flightpointer.engine.OrientationReading
 import systems.montara.flightpointer.engine.SkyEngine
 import systems.montara.flightpointer.net.AdsbTrafficSource
 import systems.montara.flightpointer.ui.SkyScreen
@@ -56,16 +60,19 @@ class MainActivity : ComponentActivity() {
     private val previewAspectRatio = MutableStateFlow<Double?>(null)
 
     private val locationProvider: LocationProvider by lazy {
-        FixRecording(AndroidLocationProvider(this), lastFix)
+        RestartedOnPermissionChange(FixRecording(AndroidLocationProvider(this), lastFix))
+    }
+
+    private val orientationProvider: OrientationProvider by lazy {
+        RestartedOnPermissionChangeOrientation(
+            AndroidOrientationProvider(context = this, currentFix = { lastFix.value }),
+        )
     }
 
     private val engine: SkyEngine by lazy {
         SkyEngine(
             locationProvider = locationProvider,
-            orientationProvider = AndroidOrientationProvider(
-                context = this,
-                currentFix = { lastFix.value },
-            ),
+            orientationProvider = orientationProvider,
             trafficSource = AdsbTrafficSource(),
             fieldOfViewProvider = Camera2FieldOfViewProvider(
                 context = this,
@@ -89,10 +96,20 @@ class MainActivity : ComponentActivity() {
     /** Whether the system has been asked yet, which decides what a second tap does. */
     private var hasRequested = false
 
+    /**
+     * Bumped whenever the answer to "what are we allowed to do" might have changed.
+     *
+     * Each provider decides its permissions once, when something starts collecting
+     * it — which is correct, and useless on its own: granting a permission does not
+     * restart a running flow and does not recreate the activity. So the app would
+     * sit on "grant access" forever after the user granted access, behind a button
+     * that then had nothing left to ask for. Restarting the flows on this signal is
+     * what actually clears that screen.
+     */
+    private val permissionEpoch = MutableStateFlow(0)
+
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-            // The providers re-check the permissions themselves; only the camera
-            // gate is held here.
             refreshPermissionState()
         }
 
@@ -106,7 +123,7 @@ class MainActivity : ComponentActivity() {
             val cameraPermitted by cameraGranted.collectAsStateWithLifecycle()
             SkyScreen(
                 states = engine.state,
-                onTapAircraft = engine::pin,
+                onTapAircraft = engine::togglePin,
                 onRequestPermissions = ::requestMissingPermissions,
                 onPreviewAspectRatio = { ratio -> previewAspectRatio.value = ratio?.toDouble() },
                 cameraPermissionGranted = cameraPermitted,
@@ -125,6 +142,9 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshPermissionState() {
         cameraGranted.value = isGranted(Manifest.permission.CAMERA)
+        // Cheap, and the only reliable way to notice a permission the user changed
+        // in Settings while the app was in the background.
+        permissionEpoch.value += 1
     }
 
     private fun isGranted(permission: String): Boolean =
@@ -132,7 +152,14 @@ class MainActivity : ComponentActivity() {
 
     private fun requestMissingPermissions() {
         val missing = REQUIRED_PERMISSIONS.filterNot(::isGranted)
-        if (missing.isEmpty()) return
+
+        // Nothing to ask for, yet the user is looking at a button that asks. The
+        // screen is stale, not the permissions — so re-read them rather than
+        // silently doing nothing, which is what made this button feel broken.
+        if (missing.isEmpty()) {
+            refreshPermissionState()
+            return
+        }
 
         // Once a permission has been refused firmly enough, the system stops
         // showing the dialog and `launch` becomes a no-op — a button that does
@@ -150,6 +177,24 @@ class MainActivity : ComponentActivity() {
 
         hasRequested = true
         permissionLauncher.launch(missing.toTypedArray())
+    }
+
+    /** Restarts the readings whenever the granted permissions might have changed. */
+    private inner class RestartedOnPermissionChange(
+        private val delegate: LocationProvider,
+    ) : LocationProvider {
+        @OptIn(ExperimentalCoroutinesApi::class)
+        override fun readings(): Flow<LocationReading> =
+            permissionEpoch.flatMapLatest { delegate.readings() }
+    }
+
+    /** The same, for the sensors — GrapheneOS lets their permission change too. */
+    private inner class RestartedOnPermissionChangeOrientation(
+        private val delegate: OrientationProvider,
+    ) : OrientationProvider {
+        @OptIn(ExperimentalCoroutinesApi::class)
+        override fun readings(): Flow<OrientationReading> =
+            permissionEpoch.flatMapLatest { delegate.readings() }
     }
 
     /**

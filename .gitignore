@@ -18,3 +18,7 @@ captures/
 
 # OS
 .DS_Store
+
+# Release signing: never commit these
+keystore.properties
+*.jks

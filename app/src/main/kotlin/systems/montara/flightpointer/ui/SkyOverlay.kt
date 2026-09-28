@@ -3,6 +3,7 @@ package systems.montara.flightpointer.ui
 import android.content.res.Resources
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +35,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -398,6 +401,7 @@ internal fun AircraftReadout(
     route: Route?,
     pinned: Boolean,
     modifier: Modifier = Modifier,
+    onUnpin: (() -> Unit)? = null,
 ) {
     val resources = LocalResources.current
     val fix = candidate.traffic.fix
@@ -421,9 +425,13 @@ internal fun AircraftReadout(
                 Box(Modifier.weight(1f)) {
                     Hairline(Modifier.padding(horizontal = 2.dp))
                 }
+                // When pinned, this corner is the way out. A pin with no visible
+                // release is a trap: tapping the sky again only pins something
+                // else, and nothing on screen says so.
+                val unpinLabel = stringResource(R.string.tap_to_unpin)
                 Text(
                     text = if (pinned) {
-                        stringResource(R.string.pinned_badge).uppercase()
+                        stringResource(R.string.pinned_badge).uppercase() + "  ✕"
                     } else {
                         Readouts.fixAge(resources, fix.ageSeconds)
                     },
@@ -431,6 +439,16 @@ internal fun AircraftReadout(
                         color = if (pinned) Instrument.Caution else Instrument.TextSecondary,
                     ),
                     maxLines = 1,
+                    modifier = if (pinned && onUnpin != null) {
+                        Modifier
+                            .clickable(onClick = onUnpin)
+                            .semantics { contentDescription = unpinLabel }
+                            // A legend-sized label is far under the 48dp a finger
+                            // needs, so the target is padded out beyond the text.
+                            .padding(horizontal = 10.dp, vertical = 12.dp)
+                    } else {
+                        Modifier
+                    },
                 )
             }
             Text(

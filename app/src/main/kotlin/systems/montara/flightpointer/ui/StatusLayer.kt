@@ -3,6 +3,7 @@ package systems.montara.flightpointer.ui
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -279,12 +280,19 @@ internal fun PinnedCard(
     candidate: Candidate,
     route: Route?,
     modifier: Modifier = Modifier,
+    onUnpin: (() -> Unit)? = null,
 ) {
+    // The whole card releases the pin, not just the cross in its corner. Someone
+    // who pinned by tapping looks for the way out by tapping the same thing, and
+    // a card-sized target beats hunting for a small glyph while holding a phone
+    // up at the sky. The cross stays because a tap target nobody can see is not
+    // a feature.
     AircraftReadout(
         candidate = candidate,
         route = route,
         pinned = true,
-        modifier = modifier,
+        modifier = if (onUnpin != null) modifier.clickable(onClick = onUnpin) else modifier,
+        onUnpin = onUnpin,
     )
 }
 

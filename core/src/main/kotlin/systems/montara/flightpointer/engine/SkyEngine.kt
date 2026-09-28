@@ -93,6 +93,16 @@ class SkyEngine(
     }
 
     /**
+     * Pin [hex], or unpin it if it is already the pinned one.
+     *
+     * The same tap that pins has to be the one that releases: a user who pinned
+     * an aircraft by tapping it looks for the way out in the same place.
+     */
+    fun togglePin(hex: IcaoHex) {
+        pinnedHex.value = if (pinnedHex.value == hex) null else hex
+    }
+
+    /**
      * One flow with everything in it, so that a single subscription starts the
      * location collector, the poll loop and the per-frame projection — and
      * cancelling it stops all three.

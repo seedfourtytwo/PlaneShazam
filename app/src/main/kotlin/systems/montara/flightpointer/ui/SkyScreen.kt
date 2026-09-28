@@ -178,6 +178,7 @@ private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
                     candidate = pinned.candidate,
                     route = pinned.route,
                     modifier = Modifier.fillMaxWidth(),
+                    onUnpin = { onTapAircraft(pinned.candidate.traffic.aircraft.hex) },
                 )
             }
             if (status == SkyStatus.Tracking) {
