@@ -64,6 +64,7 @@
     <string name="rate_limited_body">Le fournisseur de données demande moins de requêtes : PlaneShazam se retient donc exprès. Les positions continuent d\'arriver, juste un peu plus espacées.</string>
     <string name="provider_error_title">Le flux ne répond pas</string>
     <string name="provider_error_body">Le flux a renvoyé une réponse inutilisable. Nouvelle tentative automatique.</string>
+    <string name="last_known_positions_body">Dernières positions reçues, extrapolées. Nouvel essai automatique.</string>
     <string name="provider_error_detail">Détail : %1$s</string>
 
     <!-- Rien en vue -->

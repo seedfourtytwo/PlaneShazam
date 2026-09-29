@@ -77,6 +77,7 @@ fun SkyScreen(
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val previewAspectRatio = remember { mutableStateOf<Float?>(null) }
     val status = state.status
+    val showsChrome = state.showsChrome()
 
     // The shape of the preview decides the field of view, the field of view decides
     // the projection, and the projection is computed outside the UI — so what the
@@ -107,7 +108,7 @@ fun SkyScreen(
         // The sky itself. Held back until the viewport has been measured: with no
         // size there is no rectangle to place a bubble in, and one frame of
         // bubbles piled at the origin is worse than one frame of none.
-        if (status == SkyStatus.Tracking && state.inCone.isNotEmpty() && viewportSize != IntSize.Zero) {
+        if (state.drawsSky() && viewportSize != IntSize.Zero) {
             SkyOverlay(
                 inCone = state.inCone,
                 pinned = state.pinned,
@@ -126,7 +127,7 @@ fun SkyScreen(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (status.showsChrome()) {
+            if (showsChrome) {
                 CompassWarning(state.orientationAccuracy)
             }
             Spacer(Modifier.weight(1f))
@@ -134,12 +135,15 @@ fun SkyScreen(
         }
 
         // States where aiming the phone achieves nothing until the user acts.
-        // Drawn last so they cover the image and everything on it.
-        BlockingStatus(
-            status = status,
-            onRequestPermissions = onRequestPermissions,
-            cameraPermissionGranted = cameraPermissionGranted,
-        )
+        // Drawn last so they cover the image and everything on it — except feed
+        // trouble while the last positions are still good enough to draw.
+        if (!state.drawsSky()) {
+            BlockingStatus(
+                status = status,
+                onRequestPermissions = onRequestPermissions,
+                cameraPermissionGranted = cameraPermissionGranted,
+            )
+        }
 
         // Tracking with nothing to draw is not empty sky, it is a fault. Say so,
         // rather than showing a plausible-looking blank screen.
@@ -149,11 +153,22 @@ fun SkyScreen(
     }
 }
 
-/** Whether this status leaves the live image visible and worth annotating. */
-private fun SkyStatus.showsChrome(): Boolean = when (this) {
+/**
+ * Whether there are bubbles to draw. Feed trouble does not end that by itself:
+ * the engine keeps the last positions through its staleness grace period, and a
+ * single dropped poll blanking the sky would make the grace period pointless.
+ */
+private fun SkyState.drawsSky(): Boolean = inCone.isNotEmpty() && when (status) {
+    SkyStatus.Tracking, SkyStatus.RateLimited, SkyStatus.Offline, is SkyStatus.ProviderError -> true
+    else -> false
+}
+
+/** Whether this state leaves the live image visible and worth annotating. */
+private fun SkyState.showsChrome(): Boolean = when (status) {
     SkyStatus.Tracking, SkyStatus.WaitingForFix, SkyStatus.RateLimited, is SkyStatus.NothingInView -> true
+    SkyStatus.Offline, is SkyStatus.ProviderError -> drawsSky()
     SkyStatus.NeedsCameraPermission, SkyStatus.NeedsLocationPermission, SkyStatus.SensorsBlocked,
-    SkyStatus.LocationDisabled, SkyStatus.Offline, is SkyStatus.ProviderError,
+    SkyStatus.LocationDisabled,
     -> false
 }
 
@@ -172,7 +187,7 @@ private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (status.showsChrome()) {
+        if (state.showsChrome()) {
             if (pinned != null) {
                 PinnedCard(
                     candidate = pinned.candidate,
@@ -212,6 +227,20 @@ private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
                     title = stringResource(R.string.rate_limited_title),
                     body = stringResource(R.string.rate_limited_body),
                     accent = Instrument.Caution,
+                )
+
+                // Only reached while the last positions are still drawn; with
+                // nothing left to draw these are full sheets instead.
+                SkyStatus.Offline -> StatusStrip(
+                    title = stringResource(R.string.offline_title),
+                    body = stringResource(R.string.last_known_positions_body),
+                    accent = Instrument.Caution,
+                )
+
+                is SkyStatus.ProviderError -> StatusStrip(
+                    title = stringResource(R.string.provider_error_title),
+                    body = stringResource(R.string.last_known_positions_body),
+                    accent = Instrument.Alert,
                 )
 
                 else -> Unit
