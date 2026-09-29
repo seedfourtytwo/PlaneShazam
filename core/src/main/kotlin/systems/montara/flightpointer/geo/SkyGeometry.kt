@@ -133,12 +133,15 @@ object SkyGeometry {
         secondsSinceFix: Double,
     ): SkyPosition {
         val fix = traffic.fix
+        // With no track there is no direction to carry it in; the last report
+        // is the best guess there is.
+        val track = fix.trackDegrees ?: return skyPosition(observer, fix)
         val elapsed = fix.ageSeconds + secondsSinceFix
         val moved =
             Geodesy.advance(
                 lat = fix.latitude,
                 lon = fix.longitude,
-                trackDegrees = fix.trackDegrees,
+                trackDegrees = track,
                 groundSpeedMps = fix.groundSpeedMps,
                 seconds = elapsed,
             )
