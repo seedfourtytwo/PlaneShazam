@@ -69,6 +69,30 @@ class CameraProjectionTest {
     }
 
     @Test
+    fun `zooming narrows the field of view through its tangent, not linearly`() {
+        // A 2x crop halves the half-width of the image plane: tan(45°) = 1 becomes
+        // 0.5, which is 26.57°, not the 22.5° that halving the angle would give.
+        val zoomed = CameraProjection.FieldOfView(90.0, 60.0).zoomedBy(2.0)
+        assertEquals(2.0 * Math.toDegrees(kotlin.math.atan(0.5)), zoomed.horizontalDegrees, 1e-9)
+        assertEquals(2.0 * Math.toDegrees(kotlin.math.atan(tan(Math.toRadians(30.0)) / 2.0)), zoomed.verticalDegrees, 1e-9)
+    }
+
+    @Test
+    fun `zooming by one changes nothing`() {
+        val fov = CameraProjection.FieldOfView(66.0, 50.0)
+        assertEquals(fov, fov.zoomedBy(1.0))
+    }
+
+    @Test
+    fun `zoom ratios that cannot be a crop are rejected`() {
+        val fov = CameraProjection.FieldOfView(66.0, 50.0)
+        assertFailsWith<IllegalArgumentException> { fov.zoomedBy(0.0) }
+        assertFailsWith<IllegalArgumentException> { fov.zoomedBy(-2.0) }
+        assertFailsWith<IllegalArgumentException> { fov.zoomedBy(Double.NaN) }
+        assertFailsWith<IllegalArgumentException> { fov.zoomedBy(Double.POSITIVE_INFINITY) }
+    }
+
+    @Test
     fun `the hand-built level matrix agrees with one built from angles`() {
         // Guards the exact-arithmetic matrix the frame-edge assertions below rely on.
         val fromAngles = lookingAt(0.0, 0.0, 0.0)

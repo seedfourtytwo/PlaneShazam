@@ -126,6 +126,10 @@
     <string name="inconsistent_title">This is a bug</string>
     <string name="inconsistent_body">The app says it is tracking an aircraft but handed the screen nothing to draw. That is not empty sky, it is a fault — worth reporting.</string>
 
+    <!-- Digital zoom: pinch in, double-tap or tap the badge to go back. -->
+    <string name="zoom_level">%1$s×</string>
+    <string name="cd_zoom_reset">Zoomed in %1$s times. Tap to zoom back out.</string>
+
     <!-- Attribution: a condition of using the feed, not a nicety. -->
     <string name="positions_age">Positions %1$s s old</string>
     <string name="attribution">Live traffic by %1$s</string>

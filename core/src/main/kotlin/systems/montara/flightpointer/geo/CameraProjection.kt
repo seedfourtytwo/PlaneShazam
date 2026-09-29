@@ -1,6 +1,7 @@
 package systems.montara.flightpointer.geo
 
 import kotlin.math.abs
+import kotlin.math.atan
 import kotlin.math.tan
 
 /**
@@ -64,6 +65,20 @@ object CameraProjection {
                 "vertical FOV must be in (0, 180), was $verticalDegrees"
             }
         }
+
+        /**
+         * What is left after a digital zoom of [ratio]: a centre crop, which
+         * divides the half-width of the image plane — the tangent of the half
+         * angle — not the angle itself.
+         */
+        fun zoomedBy(ratio: Double): FieldOfView {
+            require(ratio > 0.0 && ratio.isFinite()) { "zoom ratio must be positive and finite, was $ratio" }
+            if (ratio == 1.0) return this
+            return FieldOfView(zoomed(horizontalDegrees, ratio), zoomed(verticalDegrees, ratio))
+        }
+
+        private fun zoomed(degrees: Double, ratio: Double): Double =
+            2.0 * atan(tan(degrees / 2.0 * DEG_TO_RAD) / ratio) / DEG_TO_RAD
     }
 
     /**

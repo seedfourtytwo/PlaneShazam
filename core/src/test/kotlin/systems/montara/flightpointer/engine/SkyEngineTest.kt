@@ -63,6 +63,38 @@ class SkyEngineTest {
     }
 
     @Test
+    fun `zooming in pushes an off-centre bubble outwards by the zoom ratio`(): Unit = runTest {
+        val plane = trafficAt("a1b2c4", bearingDegrees = 0.0, groundKm = 10.0)
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        val sky = skyOf(plane)
+        val aside = pointingAt(sky.azimuthDegrees - 5.0, sky.elevationDegrees)
+        frame(rig, aside)
+        val before = rig.state.inCone.single().x - 0.5
+
+        rig.engine.setZoom(2.0)
+        frame(rig, aside)
+
+        // A digital zoom is a centre crop: offsets on the image plane scale exactly.
+        assertEquals(2.0 * before, rig.state.inCone.single().x - 0.5, 1e-9)
+    }
+
+    @Test
+    fun `a zoom ratio that cannot be a crop is ignored`(): Unit = runTest {
+        val plane = trafficAt("a1b2c5", bearingDegrees = 0.0, groundKm = 10.0)
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        val sky = skyOf(plane)
+        val aside = pointingAt(sky.azimuthDegrees - 5.0, sky.elevationDegrees)
+        frame(rig, aside)
+        val before = rig.state.inCone.single().x
+
+        rig.engine.setZoom(0.0)
+        rig.engine.setZoom(Double.NaN)
+        frame(rig, aside)
+
+        assertEquals(before, rig.state.inCone.single().x, 1e-12)
+    }
+
+    @Test
     fun `inCone is sorted nearest the centre first`(): Unit = runTest {
         // Same bearing, three altitudes: elevations of about 45, 40 and 35 degrees.
         val centre = trafficAt("aa0045", bearingDegrees = 0.0, groundKm = 10.0, altitudeMeters = 10_000.0)

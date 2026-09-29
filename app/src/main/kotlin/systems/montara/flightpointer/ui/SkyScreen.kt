@@ -1,6 +1,8 @@
 package systems.montara.flightpointer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,11 +15,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
@@ -43,6 +48,8 @@ import systems.montara.flightpointer.model.IcaoHex
  *   the same tap means both "pin" and "unpin" as far as the UI is concerned.
  * @param onRequestPermissions the single action on the permission screens. This
  *   layer never asks the system itself.
+ * @param onZoomRatio the digital zoom the camera has applied, which the
+ *   projection has to know about.
  */
 @Composable
 fun SkyScreen(
@@ -51,6 +58,7 @@ fun SkyScreen(
     onRequestPermissions: () -> Unit,
     modifier: Modifier = Modifier,
     onPreviewAspectRatio: (Float?) -> Unit = {},
+    onZoomRatio: (Float) -> Unit = {},
     cameraPermissionGranted: Boolean = false,
 ) {
     val state by states.collectAsStateWithLifecycle()
@@ -59,6 +67,7 @@ fun SkyScreen(
         onTapAircraft = onTapAircraft,
         onRequestPermissions = onRequestPermissions,
         onPreviewAspectRatio = onPreviewAspectRatio,
+        onZoomRatio = onZoomRatio,
         cameraPermissionGranted = cameraPermissionGranted,
         modifier = modifier,
     )
@@ -72,9 +81,13 @@ fun SkyScreen(
     onRequestPermissions: () -> Unit,
     modifier: Modifier = Modifier,
     onPreviewAspectRatio: (Float?) -> Unit = {},
+    onZoomRatio: (Float) -> Unit = {},
     cameraPermissionGranted: Boolean = true,
 ) {
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    // Pinch to zoom, double-tap to go back. Saved across rotation and process
+    // death alike, since the camera is rebuilt on every return anyway.
+    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     val previewAspectRatio = remember { mutableStateOf<Float?>(null) }
     val status = state.status
     val showsChrome = state.showsChrome()
@@ -98,10 +111,25 @@ fun SkyScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Instrument.Ink)
-            .onSizeChanged { viewportSize = it },
+            .onSizeChanged { viewportSize = it }
+            // On the whole screen, not the camera view, so a pinch that starts on
+            // the letterbox still zooms. Bubbles and the list sit above this and
+            // see their taps first.
+            .pointerInput(cameraIsLive) {
+                if (!cameraIsLive) return@pointerInput
+                detectTransformGestures { _, _, change, _ -> zoom = (zoom * change).coerceIn(1f, MAX_ZOOM) }
+            }
+            .pointerInput(cameraIsLive) {
+                if (!cameraIsLive) return@pointerInput
+                detectTapGestures(onDoubleTap = { zoom = 1f })
+            },
     ) {
         if (cameraIsLive) {
-            CameraLayer(displayedAspectRatio = previewAspectRatio)
+            CameraLayer(
+                displayedAspectRatio = previewAspectRatio,
+                zoomRequest = zoom,
+                onZoomApplied = onZoomRatio,
+            )
             Reticle(frame)
         }
 
@@ -129,6 +157,9 @@ fun SkyScreen(
         ) {
             if (showsChrome) {
                 CompassWarning(state.orientationAccuracy)
+            }
+            if (cameraIsLive) {
+                ZoomBadge(zoom = zoom, onReset = { zoom = 1f }, modifier = Modifier.align(Alignment.End))
             }
             Spacer(Modifier.weight(1f))
             BottomChrome(state = state, onTapAircraft = onTapAircraft)

@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -367,3 +368,28 @@ private fun CreditLink(attribution: Attribution, label: String) {
             ),
     )
 }
+
+/**
+ * How far the camera is zoomed, shown only once it is — and the way back, for
+ * anyone who does not know the double-tap.
+ */
+@Composable
+internal fun ZoomBadge(zoom: Float, onReset: () -> Unit, modifier: Modifier = Modifier) {
+    if (zoom < ZOOM_SHOWN_FROM) return
+    val locale = LocalConfiguration.current.locales[0]
+    val figure = String.format(locale, "%.1f", zoom)
+    val description = stringResource(R.string.cd_zoom_reset, figure)
+    val interactions = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .background(Instrument.Panel, RoundedCornerShape(Instrument.CornerSmall))
+            .clickableNoRipple(interactions, Role.Button, onReset)
+            .semanticsLabel(description)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+    ) {
+        Text(text = stringResource(R.string.zoom_level, figure), style = Instrument.Legend)
+    }
+}
+
+/** Below this the image is, to the eye, not zoomed; a "1.0×" badge would be noise. */
+private const val ZOOM_SHOWN_FROM: Float = 1.05f

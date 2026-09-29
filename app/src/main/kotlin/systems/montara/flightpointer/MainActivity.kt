@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
                 onTapAircraft = engine::togglePin,
                 onRequestPermissions = ::requestMissingPermissions,
                 onPreviewAspectRatio = { ratio -> previewAspectRatio.value = ratio?.toDouble() },
+                onZoomRatio = { ratio -> engine.setZoom(ratio.toDouble()) },
                 cameraPermissionGranted = cameraPermitted,
             )
         }

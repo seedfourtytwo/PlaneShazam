@@ -1,18 +1,22 @@
 package systems.montara.flightpointer.ui
 
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.ZoomState
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -25,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
@@ -58,11 +63,20 @@ import kotlin.coroutines.resume
  *
  * The camera permission is *not* requested here — this composable is only ever
  * shown once the state says the permission is in hand.
+ *
+ * **Zoom is asked for, then reported as applied.** [zoomRequest] is clamped to
+ * between the lens's own view and [MAX_ZOOM], and [onZoomApplied] hears the
+ * ratio the camera actually settled on — that, not the request, is what the
+ * bubbles must be projected with. Below 1 is refused on purpose: on a phone
+ * with an ultrawide it would switch lens, and the field of view the projection
+ * is built on would no longer describe the image.
  */
 @Composable
 internal fun CameraLayer(
     displayedAspectRatio: MutableState<Float?>,
     modifier: Modifier = Modifier,
+    zoomRequest: Float = 1f,
+    onZoomApplied: (Float) -> Unit = {},
 ) {
     val description = stringResource(R.string.cd_camera_preview)
 
@@ -82,6 +96,8 @@ internal fun CameraLayer(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var failedToStart by remember { mutableStateOf(false) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    val reportZoom by rememberUpdatedState(onZoomApplied)
     val previewView = remember {
         PreviewView(context).apply {
             // TextureView rather than SurfaceView: the whole point of this screen
@@ -108,7 +124,7 @@ internal fun CameraLayer(
             val preview = Preview.Builder().build()
             preview.surfaceProvider = previewView.surfaceProvider
 
-            val camera = provider?.let {
+            val bound = provider?.let {
                 runCatching {
                     it.unbindAll()
                     it.bindToLifecycle(
@@ -119,7 +135,8 @@ internal fun CameraLayer(
                 }.getOrNull()
             }
 
-            if (camera == null) {
+            camera = bound
+            if (bound == null) {
                 failedToStart = true
             } else {
                 failedToStart = false
@@ -132,9 +149,25 @@ internal fun CameraLayer(
             try {
                 awaitCancellation()
             } finally {
+                camera = null
                 provider?.unbindAll()
             }
         }
+    }
+
+    // Keyed on the camera as well as the request: every return from the
+    // background binds a new camera at 1x, and the user's zoom has to follow.
+    LaunchedEffect(camera, zoomRequest) {
+        val bound = camera ?: return@LaunchedEffect
+        val ceiling = minOf(MAX_ZOOM, bound.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f)
+        bound.cameraControl.setZoomRatio(zoomRequest.coerceIn(1f, ceiling.coerceAtLeast(1f)))
+    }
+
+    DisposableEffect(camera, lifecycleOwner) {
+        val bound = camera ?: return@DisposableEffect onDispose {}
+        val observer = Observer<ZoomState> { reportZoom(it.zoomRatio) }
+        bound.cameraInfo.zoomState.observe(lifecycleOwner, observer)
+        onDispose { bound.cameraInfo.zoomState.removeObserver(observer) }
     }
 
     Box(modifier.fillMaxSize()) {
@@ -151,6 +184,13 @@ internal fun CameraLayer(
         }
     }
 }
+
+/**
+ * The most digital zoom offered. The Pixel 9 has no telephoto, so zoom is a crop
+ * of the main camera: past about 3x it only enlarges blur, and the compass's few
+ * degrees of error start to carry a bubble visibly off its aircraft.
+ */
+internal const val MAX_ZOOM: Float = 3f
 
 /** The process-wide camera provider, or null if this device will not give us one. */
 private suspend fun cameraProvider(context: android.content.Context): ProcessCameraProvider? =

@@ -73,6 +73,9 @@ class SkyEngine(
 ) {
     private val pinnedHex = MutableStateFlow<IcaoHex?>(null)
 
+    /** The camera's digital zoom, as applied — 1 is the lens's own view. */
+    private val zoomRatio = MutableStateFlow(1.0)
+
     /**
      * The pinned aircraft's route, keyed by its Callsign, and nothing else: it
      * leaves the screen when the pin does. Repeat lookups are the source's to
@@ -99,6 +102,18 @@ class SkyEngine(
      */
     fun pin(hex: IcaoHex) {
         pinnedHex.value = hex
+    }
+
+    /**
+     * The zoom the camera has actually applied, which narrows the field of view
+     * every bubble is projected into. Report the applied ratio rather than the
+     * one asked for: they differ for a frame or two, and in between the bubbles
+     * would sit on the wrong aircraft.
+     *
+     * Anything that cannot be a crop is ignored rather than trusted.
+     */
+    fun setZoom(ratio: Double) {
+        if (ratio > 0.0 && ratio.isFinite()) zoomRatio.value = ratio
     }
 
     fun clearPin() {
@@ -133,7 +148,7 @@ class SkyEngine(
             orientations(),
             feed,
             combine(pinnedHex, routes, ::Pair),
-            fieldsOfView(),
+            combine(fieldsOfView(), zoomRatio) { fov, zoom -> fov?.zoomedBy(zoom) },
         ) { fix, orientation, traffic, (pin, found), fov ->
             frame(fix, orientation, traffic, pin, found, fov)
         }.collect { send(it) }

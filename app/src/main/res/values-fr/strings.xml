@@ -129,6 +129,9 @@
     <string name="inconsistent_title">Ceci est un bug</string>
     <string name="inconsistent_body">L\'application annonce un suivi en cours mais n\'a rien transmis à afficher. Ce n\'est pas un ciel vide, c\'est une anomalie — à signaler.</string>
 
+    <string name="zoom_level">%1$s×</string>
+    <string name="cd_zoom_reset">Zoom %1$s fois. Toucher pour revenir.</string>
+
     <!-- Attribution : une condition d\'utilisation du flux, pas une politesse -->
     <string name="positions_age">Positions il y a %1$s s</string>
     <string name="attribution">Trafic en direct par %1$s</string>
