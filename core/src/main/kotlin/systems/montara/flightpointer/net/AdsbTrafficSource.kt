@@ -43,6 +43,7 @@ class AdsbTrafficSource(
     requestTimeout: Duration = REQUEST_TIMEOUT,
     private val minRequestInterval: Duration = MIN_REQUEST_INTERVAL,
     private val providerCooldown: Duration = PROVIDER_COOLDOWN,
+    private val timeoutCooldown: Duration = TIMEOUT_COOLDOWN,
     client: OkHttpClient = OkHttpClient(),
 ) : TrafficSource {
 
@@ -78,8 +79,14 @@ class AdsbTrafficSource(
                 else -> {
                     // Being offline is our problem, not the provider's. Cooling
                     // them down for it would leave the app mute for ten minutes
-                    // after the user walks back into signal.
-                    if (outcome !is TrafficResult.NoNetwork) startCooldown(provider)
+                    // after the user walks back into signal. A timeout might be
+                    // either, so it earns only a short rest.
+                    when {
+                        outcome is TrafficResult.NoNetwork -> Unit
+                        outcome is TrafficResult.ProviderError && outcome.detail == TIMED_OUT ->
+                            startCooldown(provider, timeoutCooldown)
+                        else -> startCooldown(provider, providerCooldown)
+                    }
                     failure = outcome
                 }
             }
@@ -135,15 +142,15 @@ class AdsbTrafficSource(
     }
 
     /**
-     * A timeout is the provider being slow, not the network being absent: it
-     * earns a cooldown, where a refused connection does not.
+     * A timeout is reported as the provider's fault, but it cannot tell a slow
+     * provider from a weak signal, so it is cooled down only briefly.
      */
     private fun IOException.asFailure(provider: String): TrafficResult = when (this) {
-        is SocketTimeoutException -> TrafficResult.ProviderError(provider, "timed out")
+        is SocketTimeoutException -> TrafficResult.ProviderError(provider, TIMED_OUT)
         is UnknownHostException, is ConnectException, is NoRouteToHostException ->
             TrafficResult.NoNetwork(message ?: this::class.simpleName.orEmpty())
         // OkHttp reports a whole-call timeout as a plain InterruptedIOException.
-        is InterruptedIOException -> TrafficResult.ProviderError(provider, "timed out")
+        is InterruptedIOException -> TrafficResult.ProviderError(provider, TIMED_OUT)
         else -> TrafficResult.ProviderError(provider, message ?: this::class.simpleName.orEmpty())
     }
 
@@ -156,8 +163,8 @@ class AdsbTrafficSource(
         return true
     }
 
-    private fun startCooldown(provider: AdsbProvider) {
-        cooldownUntil[provider.name] = nowMillis() + providerCooldown.inWholeMilliseconds
+    private fun startCooldown(provider: AdsbProvider, cooldown: Duration) {
+        cooldownUntil[provider.name] = nowMillis() + cooldown.inWholeMilliseconds
     }
 
     /** Holds every outbound request at least [minRequestInterval] apart. */
@@ -176,7 +183,9 @@ class AdsbTrafficSource(
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
-            override fun onResponse(call: Call, response: Response) = continuation.resume(response)
+            // A response that lands after cancellation has nobody to close it.
+            override fun onResponse(call: Call, response: Response) =
+                continuation.resume(response) { _, _, _ -> response.close() }
         })
     }
 
@@ -187,6 +196,9 @@ class AdsbTrafficSource(
         /** Long enough that a wobbling provider is genuinely left alone. */
         val PROVIDER_COOLDOWN: Duration = 10.minutes
 
+        /** A few polls' rest: enough to ease off a slow provider, short enough to recover from a weak signal. */
+        val TIMEOUT_COOLDOWN: Duration = 30.seconds
+
         /** A fix older than a few seconds is useless anyway, so do not wait forever for one. */
         val REQUEST_TIMEOUT: Duration = 6.seconds
 
@@ -194,6 +206,7 @@ class AdsbTrafficSource(
         private const val MAX_RADIUS_NM = 250
 
         private const val HTTP_TOO_MANY_REQUESTS = 429
+        private const val TIMED_OUT = "timed out"
         private const val USER_AGENT = "flightPointer (https://github.com/flightpointer)"
 
         private fun nowMillis(): Long = System.nanoTime() / 1_000_000L
