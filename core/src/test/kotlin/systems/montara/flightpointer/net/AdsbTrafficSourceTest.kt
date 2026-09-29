@@ -51,6 +51,7 @@ class AdsbTrafficSourceTest {
         requestTimeout: Duration = 2.seconds,
         minRequestInterval: Duration = Duration.ZERO,
         providerCooldown: Duration = 10.minutes,
+        timeoutCooldown: Duration = 30.seconds,
     ) = AdsbTrafficSource(
         providers = listOf(
             AdsbProvider.adsbFi(primary.url("/").toString()),
@@ -59,6 +60,7 @@ class AdsbTrafficSourceTest {
         requestTimeout = requestTimeout,
         minRequestInterval = minRequestInterval,
         providerCooldown = providerCooldown,
+        timeoutCooldown = timeoutCooldown,
         client = client,
     )
 
@@ -241,6 +243,35 @@ class AdsbTrafficSourceTest {
         val source = source()
         assertIs<TrafficResult.NoNetwork>(source.trafficNear(51.47, -0.45, radius))
         assertIs<TrafficResult.NoNetwork>(source.trafficNear(51.47, -0.45, radius))
+    }
+
+    @Test
+    fun `a timeout cools a provider down only briefly`(): Unit = runBlocking {
+        // On a weak cellular link every provider times out together. The full
+        // cooldown would then keep the app mute for ten minutes after the
+        // signal came back.
+        primary.enqueue(slow(fixture("adsbfi_heathrow.json"), 800.milliseconds))
+        fallback.enqueue(slow(fixture("adsblol_heathrow.json"), 800.milliseconds))
+        primary.enqueue(ok(fixture("adsbfi_heathrow.json")))
+
+        val source = source(requestTimeout = 200.milliseconds, timeoutCooldown = 150.milliseconds)
+        assertIs<TrafficResult.ProviderError>(source.trafficNear(51.47, -0.45, radius))
+        kotlinx.coroutines.delay(250)
+
+        assertEquals("adsb.fi", assertIs<TrafficResult.Success>(source.trafficNear(51.47, -0.45, radius)).provider)
+    }
+
+    @Test
+    fun `a timed out provider is not asked again straight away`(): Unit = runBlocking {
+        primary.enqueue(slow(fixture("adsbfi_heathrow.json"), 800.milliseconds))
+        fallback.enqueue(ok(fixture("adsblol_heathrow.json")))
+        fallback.enqueue(ok(fixture("adsblol_heathrow.json")))
+
+        val source = source(requestTimeout = 200.milliseconds)
+        source.trafficNear(51.47, -0.45, radius)
+        source.trafficNear(51.47, -0.45, radius)
+
+        assertEquals(1, primary.requestCount)
     }
 
     // ---- rate limiting -----------------------------------------------------

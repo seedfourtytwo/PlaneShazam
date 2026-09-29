@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -305,23 +306,27 @@ internal fun PinnedCard(
  *
  * The age sits next to it because it belongs to the same admission: what is drawn
  * is where the aircraft was a second or two ago, carried forward, not where it is.
+ *
+ * The route credit joins them only while a route from that source is on screen.
  */
 @Composable
 internal fun FeedFooter(
     attribution: Attribution?,
     positionsAgeMillis: Long?,
     modifier: Modifier = Modifier,
+    routeAttribution: Attribution? = null,
 ) {
-    if (attribution == null && positionsAgeMillis == null) return
-    val context = LocalContext.current
+    if (attribution == null && positionsAgeMillis == null && routeAttribution == null) return
     val resources = LocalResources.current
-    val interactions = remember { MutableInteractionSource() }
-    Row(
+    // Wraps rather than squeezes: with the route credit there are three items,
+    // more than a phone's width holds on one line.
+    FlowRow(
         modifier = modifier
             .background(Instrument.Panel, RoundedCornerShape(Instrument.CornerSmall))
             .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (positionsAgeMillis != null) {
             Text(
@@ -330,23 +335,35 @@ internal fun FeedFooter(
             )
         }
         if (attribution != null) {
-            Text(
-                text = stringResource(R.string.attribution, attribution.name),
-                style = Instrument.Legend.copy(
-                    color = Instrument.Phosphor,
-                    textDecoration = TextDecoration.Underline,
-                ),
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .clickableNoRipple(interactions, Role.Button) {
-                        val intent = Intent(Intent.ACTION_VIEW, attribution.url.toUri())
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        runCatching { context.startActivity(intent) }
-                    }
-                    .semanticsLabel(
-                        resources.getString(R.string.cd_attribution_link, attribution.name),
-                    ),
-            )
+            CreditLink(attribution, stringResource(R.string.attribution, attribution.name))
+        }
+        if (routeAttribution != null) {
+            CreditLink(routeAttribution, stringResource(R.string.route_attribution, routeAttribution.name))
         }
     }
+}
+
+/** A data source's credit, opening its site when tapped. */
+@Composable
+private fun CreditLink(attribution: Attribution, label: String) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val interactions = remember { MutableInteractionSource() }
+    Text(
+        text = label,
+        style = Instrument.Legend.copy(
+            color = Instrument.Phosphor,
+            textDecoration = TextDecoration.Underline,
+        ),
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .clickableNoRipple(interactions, Role.Button) {
+                val intent = Intent(Intent.ACTION_VIEW, attribution.url.toUri())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(intent) }
+            }
+            .semanticsLabel(
+                resources.getString(R.string.cd_attribution_link, attribution.name),
+            ),
+    )
 }

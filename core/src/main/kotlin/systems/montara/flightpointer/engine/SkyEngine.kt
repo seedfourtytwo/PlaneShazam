@@ -7,11 +7,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import systems.montara.flightpointer.geo.CameraProjection
@@ -20,11 +23,14 @@ import systems.montara.flightpointer.geo.Mat3
 import systems.montara.flightpointer.geo.SkyGeometry
 import systems.montara.flightpointer.geo.Vec3
 import systems.montara.flightpointer.geo.Visibility
+import systems.montara.flightpointer.model.Callsign
 import systems.montara.flightpointer.model.Candidate
 import systems.montara.flightpointer.model.IcaoHex
 import systems.montara.flightpointer.model.Observer
 import systems.montara.flightpointer.model.OrientationAccuracy
 import systems.montara.flightpointer.model.Units
+import systems.montara.flightpointer.net.RouteResult
+import systems.montara.flightpointer.net.RouteSource
 import systems.montara.flightpointer.net.TrafficResult
 import systems.montara.flightpointer.net.TrafficSource
 import kotlin.math.atan2
@@ -62,10 +68,18 @@ class SkyEngine(
     private val orientationProvider: OrientationProvider,
     private val trafficSource: TrafficSource,
     private val fieldOfViewProvider: FieldOfViewProvider,
+    private val routeSource: RouteSource,
     scope: CoroutineScope,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val pinnedHex = MutableStateFlow<IcaoHex?>(null)
+
+    /**
+     * Routes found so far, by Callsign. Only ever filled for aircraft the user
+     * pinned, so it stays a handful of entries; kept in memory only, because
+     * adsbdb's licence allows display and nothing more.
+     */
+    private val routes = MutableStateFlow<Map<Callsign, RouteResult.Found>>(emptyMap())
 
     /**
      * What the screen should show. Hot only while collected, and it keeps the
@@ -113,16 +127,43 @@ class SkyEngine(
 
         launch { locationProvider.readings().collect { location.value = it } }
         launch { pollTraffic(location, feed) }
+        launch { lookUpPinnedRoute(feed) }
 
         combine(
             location,
             orientations(),
             feed,
-            pinnedHex,
+            combine(pinnedHex, routes, ::Pair),
             fieldsOfView(),
-        ) { fix, orientation, traffic, pin, fov ->
-            frame(fix, orientation, traffic, pin, fov)
+        ) { fix, orientation, traffic, (pin, found), fov ->
+            frame(fix, orientation, traffic, pin, found, fov)
         }.collect { send(it) }
+    }
+
+    /**
+     * Look up where the pinned aircraft is flying from and to.
+     *
+     * Only the pinned one: pinning is the user asking "what is that", and a
+     * lookup per aircraft per poll would hammer a free service for answers
+     * nobody reads. A failed lookup is retried while the pin holds; an unknown
+     * route is not, because the answer will not change within the flight.
+     */
+    private suspend fun lookUpPinnedRoute(feed: StateFlow<FeedState>) {
+        combine(pinnedHex, feed) { pin, state ->
+            pin?.let { hex -> state.success?.traffic?.firstOrNull { it.aircraft.hex == hex }?.callsign }
+        }.distinctUntilChanged().collectLatest { callsign ->
+            if (callsign == null || callsign in routes.value) return@collectLatest
+            while (true) {
+                when (val result = routeSource.routeFor(callsign)) {
+                    is RouteResult.Found -> {
+                        routes.update { it + (callsign to result) }
+                        return@collectLatest
+                    }
+                    RouteResult.NotFound -> return@collectLatest
+                    is RouteResult.Failed -> delay(ROUTE_RETRY_INTERVAL)
+                }
+            }
+        }
     }
 
     /**
@@ -216,6 +257,7 @@ class SkyEngine(
         orientation: OrientationReading?,
         feed: FeedState,
         pin: IcaoHex?,
+        found: Map<Callsign, RouteResult.Found>,
         fov: CameraProjection.FieldOfView?,
     ): SkyState {
         val accuracy = (orientation as? OrientationReading.Available)?.orientation?.accuracy
@@ -224,7 +266,7 @@ class SkyEngine(
         // disagree about what "now" is.
         val now = clock()
         val fresh = feed.freshSuccess(now)
-        val attribution = fresh?.let(::attributionOf)
+        val attribution = fresh?.let { attributionOf(it.attribution, fallbackName = it.provider) }
 
         // Where the camera points, independent of whether we know where on Earth
         // we are: the UI needs it to turn an absolute bearing into "turn left".
@@ -252,6 +294,11 @@ class SkyEngine(
             pinned = pinned,
             orientationAccuracy = accuracy,
             attribution = attribution,
+            positionsAgeMillis = fresh?.let { now - feed.successAtMillis },
+            // Credited only while a route it supplied is on screen.
+            routeAttribution = inCone.firstNotNullOfOrNull { projected ->
+                projected.candidate.traffic.callsign?.let(found::get)
+            }?.let { attributionOf(it.attribution, fallbackName = ROUTE_PROVIDER) },
             pointingAzimuthDegrees = pointing,
         )
 
@@ -272,7 +319,21 @@ class SkyEngine(
             // Visibility.MAX_TRACKED therefore caps the two lists together, and
             // because the list is sorted it is the aircraft nearest the centre of
             // the screen that survive the cap.
-            Visibility.candidates(fresh.traffic, observer, feed.secondsSince(now), WHOLE_SKY_DEGREES)
+            val seconds = feed.secondsSince(now)
+            val sorted = Visibility.candidates(fresh.traffic, observer, seconds, WHOLE_SKY_DEGREES)
+            // The cap keeps what is nearest where the phone points, which in a
+            // busy sky can squeeze out the pinned aircraft once the user turns
+            // away from it. Being cut is not the aircraft disappearing.
+            if (pin == null || sorted.any { it.traffic.aircraft.hex == pin }) {
+                sorted
+            } else {
+                sorted + Visibility.candidates(
+                    fresh.traffic.filter { it.aircraft.hex == pin },
+                    observer,
+                    seconds,
+                    WHOLE_SKY_DEGREES,
+                )
+            }
         }
 
         val pinned = when {
@@ -296,7 +357,13 @@ class SkyEngine(
             if (point == null) {
                 nearby += candidate
             } else {
-                inCone += ProjectedCandidate(candidate, point.x, point.y, point.inFrame)
+                inCone += ProjectedCandidate(
+                    candidate = candidate,
+                    x = point.x,
+                    y = point.y,
+                    inFrame = point.inFrame,
+                    route = candidate.traffic.callsign?.let(found::get)?.route,
+                )
             }
         }
 
@@ -359,15 +426,15 @@ class SkyEngine(
     }
 
     /**
-     * Split the feed's ready-made credit line into something a UI can render as
-     * a link. adsb.fi's terms require the credit, so an unparseable line is kept
-     * whole as the label rather than dropped.
+     * Split a source's ready-made credit line into something a UI can render as
+     * a link. The credit is a condition of using the data, so an unparseable line
+     * is kept whole as the label rather than dropped.
      */
-    private fun attributionOf(success: TrafficResult.Success): Attribution {
-        val text = success.attribution.trim()
+    private fun attributionOf(credit: String, fallbackName: String): Attribution {
+        val text = credit.trim()
         val url = LINK.find(text)?.value?.trimEnd('.', ',') ?: return Attribution(text, "")
         val name = text.replace(url, "").trim().trimEnd('—', '-', ':', ',').trim()
-        return Attribution(name.ifEmpty { success.provider }, url)
+        return Attribution(name.ifEmpty { fallbackName }, url)
     }
 
     /**
@@ -435,6 +502,9 @@ class SkyEngine(
          */
         const val REPOLL_DISTANCE_METERS: Double = 5_000.0
 
+        /** How long to wait before asking again for a route whose lookup failed. */
+        val ROUTE_RETRY_INTERVAL: Duration = 30.seconds
+
         /** How long to wait before asking the camera again for its field of view. */
         val FOV_RETRY_INTERVAL: Duration = 1.seconds
 
@@ -447,6 +517,8 @@ class SkyEngine(
 
         /** Below this horizontal component the camera is effectively at the zenith. */
         private const val ZENITH_EPSILON: Double = 1e-3
+
+        private const val ROUTE_PROVIDER: String = "adsbdb"
 
         private val LINK = Regex("https?://\\S+")
 

@@ -37,15 +37,14 @@ class Camera2FieldOfViewProvider(
     ) : this(context.getSystemService(CameraManager::class.java), previewAspectRatio)
 
     /**
-     * Camera characteristics are immutable for the life of the process, so they
-     * are read once. Two threads racing here would do the same work twice and
-     * store the same answer, which is not worth a lock.
+     * Camera characteristics are immutable for the life of the process, so a
+     * good read is kept. A failed one is not: the commonest failure is the camera
+     * being briefly busy, and caching that would leave the app waiting for a
+     * field of view forever. Two threads racing here would do the same work
+     * twice and store the same answer, which is not worth a lock.
      */
     @Volatile
     private var cached: LensGeometry? = null
-
-    @Volatile
-    private var attempted = false
 
     override suspend fun previewFieldOfView(): CameraProjection.FieldOfView? {
         val aspect = previewAspectRatio()
@@ -64,11 +63,7 @@ class Camera2FieldOfViewProvider(
 
     private fun geometry(): LensGeometry? {
         cached?.let { return it }
-        if (attempted) return null
-        attempted = true
-        val read = readGeometry()
-        cached = read
-        return read
+        return readGeometry()?.also { cached = it }
     }
 
     /**

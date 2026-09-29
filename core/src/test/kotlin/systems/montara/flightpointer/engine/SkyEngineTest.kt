@@ -12,6 +12,7 @@ import systems.montara.flightpointer.geo.Visibility
 import systems.montara.flightpointer.model.IcaoHex
 import systems.montara.flightpointer.model.OrientationAccuracy
 import systems.montara.flightpointer.model.Units
+import systems.montara.flightpointer.net.RouteResult
 import systems.montara.flightpointer.net.TrafficResult
 import kotlin.math.abs
 import kotlin.test.Test
@@ -88,6 +89,27 @@ class SkyEngineTest {
 
         assertEquals(Visibility.MAX_TRACKED, rig.state.inCone.size)
         assertTrue(rig.state.nearby.isEmpty())
+    }
+
+    @Test
+    fun `a pinned aircraft outside the cap keeps its pin`(): Unit = runTest {
+        // A busy sky: the cap keeps the aircraft nearest where the phone points,
+        // and the pinned one is behind the user. Turning away from it must not
+        // silently drop the pin.
+        val flock = (0 until 30).map { index ->
+            trafficAt("b1${index.toString().padStart(4, '0')}", 0.0, 10.0, altitudeMeters = 9_000.0 + index * 34.0)
+        }
+        val behind = trafficAt("b1ffff", bearingDegrees = 180.0, groundKm = 10.0)
+        val rig = rig(result = feedSuccess(flock + behind))
+        rig.engine.pin(IcaoHex("b1ffff"))
+        frame(rig, pointingAt(0.0, 43.5))
+
+        assertEquals(IcaoHex("b1ffff"), rig.state.pinned)
+        assertTrue(
+            rig.state.nearby.any { it.traffic.aircraft.hex == IcaoHex("b1ffff") } ||
+                rig.state.inCone.any { it.candidate.traffic.aircraft.hex == IcaoHex("b1ffff") },
+            "the pinned aircraft fell off the lists",
+        )
     }
 
     // --- projection happens per frame, not per poll -------------------------
@@ -277,6 +299,17 @@ class SkyEngineTest {
         assertEquals(SkyStatus.Offline, rig.state.status)
         assertEquals(1, rig.state.inCone.size)
         assertNotNull(rig.state.attribution)
+        assertEquals(14_500L, rig.state.positionsAgeMillis)
+    }
+
+    @Test
+    fun `positions age counts from the last good poll`(): Unit = runTest {
+        val plane = trafficAt("f00d03", bearingDegrees = 0.0, groundKm = 10.0)
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        advanceTimeBy(1_500.milliseconds)
+        frame(rig, pointingAtTraffic(plane))
+
+        assertEquals(1_500L, rig.state.positionsAgeMillis)
     }
 
     @Test
@@ -292,6 +325,7 @@ class SkyEngineTest {
         assertTrue(rig.state.inCone.isEmpty())
         assertTrue(rig.state.nearby.isEmpty())
         assertNull(rig.state.attribution)
+        assertNull(rig.state.positionsAgeMillis)
     }
 
     // --- pinning -----------------------------------------------------------
@@ -347,6 +381,89 @@ class SkyEngineTest {
         assertNull(rig.state.pinned, "the pin outlived the aircraft")
         assertTrue(rig.state.inCone.isEmpty())
         assertEquals(SkyStatus.NothingInView(0, null), rig.state.status)
+    }
+
+    // --- routes ------------------------------------------------------------
+
+    @Test
+    fun `pinning an aircraft looks up its route and shows it`(): Unit = runTest {
+        val plane = trafficAt("aab010", bearingDegrees = 0.0, groundKm = 10.0, callsign = "BAW117")
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        rig.routes.answers["BAW117"] = routeFound()
+        frame(rig, pointingAtTraffic(plane))
+        assertNull(rig.state.inCone.single().route)
+
+        rig.engine.pin(IcaoHex("aab010"))
+        frame(rig, pointingAtTraffic(plane))
+
+        assertEquals(HEATHROW_TO_JFK, rig.state.inCone.single().route)
+        assertEquals(Attribution("Route data by adsbdb.com", "https://www.adsbdb.com"), rig.state.routeAttribution)
+    }
+
+    @Test
+    fun `nothing is looked up for aircraft that are merely in view`(): Unit = runTest {
+        val plane = trafficAt("aab011", bearingDegrees = 0.0, groundKm = 10.0, callsign = "BAW118")
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        frame(rig, pointingAtTraffic(plane))
+        advanceTimeBy(12.seconds)
+        frame(rig, pointingAtTraffic(plane))
+
+        assertTrue(rig.routes.lookups.isEmpty(), "looked up a route nobody asked for")
+        assertNull(rig.state.routeAttribution)
+    }
+
+    @Test
+    fun `a pinned aircraft is looked up once, not on every poll`(): Unit = runTest {
+        val plane = trafficAt("aab012", bearingDegrees = 0.0, groundKm = 10.0, callsign = "BAW119")
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        rig.routes.answers["BAW119"] = routeFound()
+        rig.engine.pin(IcaoHex("aab012"))
+        frame(rig, pointingAtTraffic(plane))
+        advanceTimeBy(20.seconds)
+        frame(rig, pointingAtTraffic(plane))
+
+        assertEquals(listOf("BAW119"), rig.routes.lookups)
+    }
+
+    @Test
+    fun `an aircraft with no callsign is never looked up`(): Unit = runTest {
+        val plane = trafficAt("aab013", bearingDegrees = 0.0, groundKm = 10.0, callsign = null)
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        rig.engine.pin(IcaoHex("aab013"))
+        frame(rig, pointingAtTraffic(plane))
+
+        assertTrue(rig.routes.lookups.isEmpty())
+        assertNull(rig.state.inCone.single().route)
+    }
+
+    @Test
+    fun `a failed lookup is retried while the aircraft stays pinned`(): Unit = runTest {
+        val plane = trafficAt("aab014", bearingDegrees = 0.0, groundKm = 10.0, callsign = "BAW120")
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        rig.routes.answers["BAW120"] = RouteResult.Failed("timeout")
+        rig.engine.pin(IcaoHex("aab014"))
+        frame(rig, pointingAtTraffic(plane))
+        assertNull(rig.state.inCone.single().route)
+
+        rig.routes.answers["BAW120"] = routeFound()
+        advanceTimeBy(SkyEngine.ROUTE_RETRY_INTERVAL + 1.seconds)
+        frame(rig, pointingAtTraffic(plane))
+
+        assertEquals(HEATHROW_TO_JFK, rig.state.inCone.single().route)
+    }
+
+    @Test
+    fun `an unknown route is not retried`(): Unit = runTest {
+        val plane = trafficAt("aab015", bearingDegrees = 0.0, groundKm = 10.0, callsign = "N123AB")
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        rig.engine.pin(IcaoHex("aab015"))
+        frame(rig, pointingAtTraffic(plane))
+        advanceTimeBy(SkyEngine.ROUTE_RETRY_INTERVAL * 3)
+        frame(rig, pointingAtTraffic(plane))
+
+        assertEquals(listOf("N123AB"), rig.routes.lookups)
+        assertNull(rig.state.inCone.single().route)
+        assertNull(rig.state.routeAttribution)
     }
 
     // --- attribution -------------------------------------------------------
@@ -435,6 +552,7 @@ class SkyEngineTest {
         val orientation: FakeOrientationProvider,
         val traffic: FakeTrafficSource,
         val camera: FakeFieldOfViewProvider,
+        val routes: FakeRouteSource,
         val engine: SkyEngine,
     ) {
         val state: SkyState get() = engine.state.value
@@ -451,16 +569,19 @@ class SkyEngineTest {
         val trafficSource = FakeTrafficSource { testScheduler.currentTime }
         trafficSource.result = result
         val camera = FakeFieldOfViewProvider(fov)
+        val routes = FakeRouteSource()
         val rig = Rig(
             location = locationProvider,
             orientation = orientationProvider,
             traffic = trafficSource,
             camera = camera,
+            routes = routes,
             engine = SkyEngine(
                 locationProvider = locationProvider,
                 orientationProvider = orientationProvider,
                 trafficSource = trafficSource,
                 fieldOfViewProvider = camera,
+                routeSource = routes,
                 scope = backgroundScope,
                 clock = { testScheduler.currentTime },
             ),

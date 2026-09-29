@@ -4,7 +4,6 @@ import android.content.res.Resources
 import systems.montara.flightpointer.R
 import systems.montara.flightpointer.model.Aircraft
 import systems.montara.flightpointer.model.Candidate
-import systems.montara.flightpointer.model.Fix
 import systems.montara.flightpointer.model.Route
 import systems.montara.flightpointer.model.Units
 import java.text.NumberFormat
@@ -240,26 +239,6 @@ internal object Readouts {
             R.string.positions_age,
             integer((millis.toDouble() / 1000.0).roundToLong().coerceAtLeast(1L)),
         )
-
-    /**
-     * The track the UI is allowed to draw, or null when the feed transmitted none.
-     *
-     * [Fix.trackDegrees] is not nullable, and the parser substitutes 0.0 when
-     * neither `track` nor `mag_heading` was present — so "no track" and "flying
-     * due north" reach this layer as the same number, and there is no second
-     * field that separates them. One of the two has to be got wrong, so:
-     *
-     *  - treating 0.0 as absent costs an aircraft flying *exactly* 000.0° its
-     *    arrow, and the panel says "not transmitted" about something that was;
-     *  - treating 0.0 as north draws a confident north arrow on every aircraft
-     *    that transmits no track at all, which is common — ground vehicles and
-     *    aircraft with a partial transponder fit.
-     *
-     * The first is the app admitting it does not know. The second is the app
-     * making something up. So 0.0 reads as absent, and the real fix is a nullable
-     * track in the core's Fix.
-     */
-    fun trackOrNull(fix: Fix): Double? = if (fix.trackDegrees == 0.0) null else fix.trackDegrees
 
     /** Two facts side by side, or whichever one of them exists. */
     private fun join(res: Resources, first: String?, second: String?): String = when {

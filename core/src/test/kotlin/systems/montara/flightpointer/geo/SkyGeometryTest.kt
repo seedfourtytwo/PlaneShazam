@@ -264,6 +264,17 @@ class SkyGeometryTest {
     }
 
     @Test
+    fun `project leaves an aircraft with no track where it reported`() {
+        // No direction to carry it in, so carrying it anywhere — due north, say —
+        // would be inventing a position.
+        val fix = fixAt(0.0, 30_000.0, 10_000.0, groundSpeedMps = 250.0).copy(trackDegrees = null)
+        val direct = SkyGeometry.skyPosition(observer, fix)
+        val projected = SkyGeometry.project(trafficOf(fix), observer, secondsSinceFix = 15.0)
+        assertEquals(direct.azimuthDegrees, projected.azimuthDegrees, 1e-12)
+        assertEquals(direct.slantRangeMeters, projected.slantRangeMeters, 1e-9)
+    }
+
+    @Test
     fun `project with a stationary aircraft equals the raw sky position`() {
         val fix = fixAt(0.0, 30_000.0, 10_000.0, groundSpeedMps = 0.0, ageSeconds = 30.0)
         val direct = SkyGeometry.skyPosition(observer, fix)

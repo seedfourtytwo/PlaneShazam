@@ -41,7 +41,7 @@ class AdsbTrafficParserTest {
         // alt_geom 37325 ft wins over alt_baro 36000 ft.
         assertEquals(Units.feetToMeters(37325.0), aca.fix.altitudeMeters, 1e-6)
         assertEquals(Units.knotsToMps(529.5), aca.fix.groundSpeedMps, 1e-6)
-        assertEquals(142.13, aca.fix.trackDegrees, 1e-9)
+        assertEquals(142.13, assertNotNull(aca.fix.trackDegrees), 1e-9)
     }
 
     @Test
@@ -170,7 +170,7 @@ class AdsbTrafficParserTest {
         val body = oneAircraft(
             """{"hex":"aaa111","alt_baro":10000,"gs":100.0,"lat":51.2,"lon":-0.6,"track":142.13,"mag_heading":147.83}""",
         )
-        assertEquals(142.13, AdsbTrafficParser.parse(body).single().fix.trackDegrees, 1e-9)
+        assertEquals(142.13, assertNotNull(AdsbTrafficParser.parse(body).single().fix.trackDegrees), 1e-9)
     }
 
     @Test
@@ -178,13 +178,13 @@ class AdsbTrafficParserTest {
         val body = oneAircraft(
             """{"hex":"aaa111","alt_baro":10000,"gs":100.0,"lat":51.2,"lon":-0.6,"mag_heading":88.5}""",
         )
-        assertEquals(88.5, AdsbTrafficParser.parse(body).single().fix.trackDegrees, 1e-9)
+        assertEquals(88.5, assertNotNull(AdsbTrafficParser.parse(body).single().fix.trackDegrees), 1e-9)
     }
 
     @Test
-    fun `aircraft with neither track nor mag_heading is kept with track zero`() {
+    fun `aircraft with neither track nor mag_heading is kept with no track, not north`() {
         val body = oneAircraft("""{"hex":"aaa111","alt_baro":10000,"gs":100.0,"lat":51.2,"lon":-0.6}""")
-        assertEquals(0.0, AdsbTrafficParser.parse(body).single().fix.trackDegrees)
+        assertNull(AdsbTrafficParser.parse(body).single().fix.trackDegrees)
     }
 
     @Test

@@ -100,6 +100,7 @@ private fun PreviewPinned() {
             pinned = pinned.traffic.aircraft.hex,
             orientationAccuracy = OrientationAccuracy.HIGH,
             attribution = ADSB_FI,
+            routeAttribution = ADSBDB,
             positionsAgeMillis = 2_400L,
         ),
     )
@@ -646,7 +647,9 @@ private fun PreviewScreen(state: SkyState) {
 
 private val ADSB_FI = Attribution(name = "adsb.fi", url = "https://adsb.fi")
 
-/** Routes as the core's route lookup would eventually supply them. */
+private val ADSBDB = Attribution(name = "adsbdb.com", url = "https://www.adsbdb.com")
+
+/** Routes as the core's route lookup supplies them. */
 private val PREVIEW_ROUTES: Map<String, Route> = mapOf(
     "FR8412" to Route(
         airline = "Ryanair",

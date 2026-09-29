@@ -550,7 +550,7 @@ internal fun AircraftReadout(
 ) {
     val resources = LocalResources.current
     val fix = candidate.traffic.fix
-    val track = Readouts.trackOrNull(fix)
+    val track = fix.trackDegrees
     val identification = Readouts.identification(resources, candidate, route)
     InstrumentPanel(
         modifier = modifier.widthIn(max = 272.dp),

@@ -43,7 +43,9 @@ data class Aircraft(
  * @param altitudeMeters height above mean sea level
  * @param groundSpeedMps speed over the ground
  * @param trackDegrees direction of travel over the ground, from true north.
- *   Not heading: a crosswind separates the two.
+ *   Not heading: a crosswind separates the two. Null when the feed sent
+ *   neither, which is common enough (partial transponder fits, ground
+ *   vehicles) that guessing a direction would be wrong often.
  * @param ageSeconds how long ago the report was received
  */
 data class Fix(
@@ -51,7 +53,7 @@ data class Fix(
     val longitude: Double,
     val altitudeMeters: Double,
     val groundSpeedMps: Double,
-    val trackDegrees: Double,
+    val trackDegrees: Double?,
     val verticalRateMps: Double? = null,
     val ageSeconds: Double,
 )

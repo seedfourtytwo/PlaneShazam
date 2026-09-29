@@ -143,6 +143,8 @@ data class SkyState(
     val pinned: IcaoHex? = null,
     val orientationAccuracy: OrientationAccuracy = OrientationAccuracy.UNRELIABLE,
     val attribution: Attribution? = null,
+    /** Who to credit for a route on screen, present only while one is shown. */
+    val routeAttribution: Attribution? = null,
     /**
      * How old the positions on screen are. Aircraft positions arrive every few
      * seconds and are extrapolated in between, so this is never zero; it lets

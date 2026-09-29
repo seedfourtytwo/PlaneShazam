@@ -123,7 +123,9 @@ class AdsbdbRouteSource(
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
-            override fun onResponse(call: Call, response: Response) = continuation.resume(response)
+            // A response that lands after cancellation has nobody to close it.
+            override fun onResponse(call: Call, response: Response) =
+                continuation.resume(response) { _, _, _ -> response.close() }
         })
     }
 

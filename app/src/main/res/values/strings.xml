@@ -65,6 +65,7 @@
     <string name="rate_limited_body">The data provider asked for fewer requests, so PlaneShazam is holding back on purpose. Positions keep arriving, just a little further apart.</string>
     <string name="provider_error_title">The feed is not answering</string>
     <string name="provider_error_body">The aircraft feed returned something we could not use. Retrying on its own.</string>
+    <string name="last_known_positions_body">Showing the last positions received, carried forward. Retrying on its own.</string>
     <string name="provider_error_detail">Reported: %1$s</string>
 
     <!-- Nothing in view: the state that makes the app usable. -->
@@ -128,6 +129,7 @@
     <!-- Attribution: a condition of using the feed, not a nicety. -->
     <string name="positions_age">Positions %1$s s old</string>
     <string name="attribution">Live traffic by %1$s</string>
+    <string name="route_attribution">Routes by %1$s</string>
     <string name="cd_attribution_link">Open %1$s</string>
 
     <!-- Compass points, spelled out because "042°" alone tells nobody which way to turn. -->

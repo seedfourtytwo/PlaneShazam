@@ -93,10 +93,10 @@ object AdsbTrafficParser {
                 groundSpeedMps = Units.knotsToMps(dto.gs ?: 0.0),
                 // Track is what we want; mag_heading is the nose direction and is
                 // a few degrees out in a crosswind, but it is far better than
-                // nothing. With neither, 0 is used: the aircraft is still worth
-                // showing — position and altitude are what place the bubble in
-                // the sky, and only the direction arrow is wrong.
-                trackDegrees = dto.track ?: dto.magHeading ?: 0.0,
+                // nothing. With neither, the track is unknown: the aircraft is
+                // still worth showing, since position and altitude are what place
+                // the bubble in the sky.
+                trackDegrees = dto.track ?: dto.magHeading,
                 verticalRateMps = verticalRateFpm?.let(Units::feetPerMinuteToMps),
                 ageSeconds = ageSeconds,
             ),
