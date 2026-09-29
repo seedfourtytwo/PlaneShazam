@@ -294,6 +294,7 @@ class SkyEngine(
             pinned = pinned,
             orientationAccuracy = accuracy,
             attribution = attribution,
+            positionsAgeMillis = fresh?.let { now - feed.successAtMillis },
             // Credited only while a route it supplied is on screen.
             routeAttribution = inCone.firstNotNullOfOrNull { projected ->
                 projected.candidate.traffic.callsign?.let(found::get)
@@ -318,7 +319,21 @@ class SkyEngine(
             // Visibility.MAX_TRACKED therefore caps the two lists together, and
             // because the list is sorted it is the aircraft nearest the centre of
             // the screen that survive the cap.
-            Visibility.candidates(fresh.traffic, observer, feed.secondsSince(now), WHOLE_SKY_DEGREES)
+            val seconds = feed.secondsSince(now)
+            val sorted = Visibility.candidates(fresh.traffic, observer, seconds, WHOLE_SKY_DEGREES)
+            // The cap keeps what is nearest where the phone points, which in a
+            // busy sky can squeeze out the pinned aircraft once the user turns
+            // away from it. Being cut is not the aircraft disappearing.
+            if (pin == null || sorted.any { it.traffic.aircraft.hex == pin }) {
+                sorted
+            } else {
+                sorted + Visibility.candidates(
+                    fresh.traffic.filter { it.aircraft.hex == pin },
+                    observer,
+                    seconds,
+                    WHOLE_SKY_DEGREES,
+                )
+            }
         }
 
         val pinned = when {

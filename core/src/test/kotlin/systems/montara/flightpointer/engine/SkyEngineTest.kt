@@ -91,6 +91,27 @@ class SkyEngineTest {
         assertTrue(rig.state.nearby.isEmpty())
     }
 
+    @Test
+    fun `a pinned aircraft outside the cap keeps its pin`(): Unit = runTest {
+        // A busy sky: the cap keeps the aircraft nearest where the phone points,
+        // and the pinned one is behind the user. Turning away from it must not
+        // silently drop the pin.
+        val flock = (0 until 30).map { index ->
+            trafficAt("b1${index.toString().padStart(4, '0')}", 0.0, 10.0, altitudeMeters = 9_000.0 + index * 34.0)
+        }
+        val behind = trafficAt("b1ffff", bearingDegrees = 180.0, groundKm = 10.0)
+        val rig = rig(result = feedSuccess(flock + behind))
+        rig.engine.pin(IcaoHex("b1ffff"))
+        frame(rig, pointingAt(0.0, 43.5))
+
+        assertEquals(IcaoHex("b1ffff"), rig.state.pinned)
+        assertTrue(
+            rig.state.nearby.any { it.traffic.aircraft.hex == IcaoHex("b1ffff") } ||
+                rig.state.inCone.any { it.candidate.traffic.aircraft.hex == IcaoHex("b1ffff") },
+            "the pinned aircraft fell off the lists",
+        )
+    }
+
     // --- projection happens per frame, not per poll -------------------------
 
     @Test
@@ -278,6 +299,17 @@ class SkyEngineTest {
         assertEquals(SkyStatus.Offline, rig.state.status)
         assertEquals(1, rig.state.inCone.size)
         assertNotNull(rig.state.attribution)
+        assertEquals(14_500L, rig.state.positionsAgeMillis)
+    }
+
+    @Test
+    fun `positions age counts from the last good poll`(): Unit = runTest {
+        val plane = trafficAt("f00d03", bearingDegrees = 0.0, groundKm = 10.0)
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        advanceTimeBy(1_500.milliseconds)
+        frame(rig, pointingAtTraffic(plane))
+
+        assertEquals(1_500L, rig.state.positionsAgeMillis)
     }
 
     @Test
@@ -293,6 +325,7 @@ class SkyEngineTest {
         assertTrue(rig.state.inCone.isEmpty())
         assertTrue(rig.state.nearby.isEmpty())
         assertNull(rig.state.attribution)
+        assertNull(rig.state.positionsAgeMillis)
     }
 
     // --- pinning -----------------------------------------------------------
