@@ -220,6 +220,7 @@ private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
         FeedFooter(
             attribution = state.attribution,
             positionsAgeMillis = state.positionsAgeMillis,
+            routeAttribution = state.routeAttribution,
         )
     }
 }

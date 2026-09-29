@@ -118,6 +118,7 @@
     <!-- Attribution: a condition of using the feed, not a nicety. -->
     <string name="positions_age">Positions %1$s s old</string>
     <string name="attribution">Live traffic by %1$s</string>
+    <string name="route_attribution">Routes by %1$s</string>
     <string name="cd_attribution_link">Open %1$s</string>
 
     <!-- Compass points, spelled out because "042°" alone tells nobody which way to turn. -->

@@ -14,8 +14,11 @@ import systems.montara.flightpointer.model.Fix
 import systems.montara.flightpointer.model.IcaoHex
 import systems.montara.flightpointer.model.Observer
 import systems.montara.flightpointer.model.OrientationAccuracy
+import systems.montara.flightpointer.model.Route
 import systems.montara.flightpointer.model.SkyPosition
 import systems.montara.flightpointer.model.Traffic
+import systems.montara.flightpointer.net.RouteResult
+import systems.montara.flightpointer.net.RouteSource
 import systems.montara.flightpointer.net.TrafficResult
 import systems.montara.flightpointer.net.TrafficSource
 
@@ -60,6 +63,26 @@ class FakeTrafficSource(private val clock: () -> Long = { 0L }) : TrafficSource 
         return result
     }
 }
+
+/** Answers from a table; a callsign missing from it is [RouteResult.NotFound]. */
+class FakeRouteSource : RouteSource {
+    val answers = mutableMapOf<String, RouteResult>()
+    val lookups = mutableListOf<String>()
+
+    override suspend fun routeFor(callsign: Callsign): RouteResult {
+        lookups += callsign.value
+        return answers[callsign.value] ?: RouteResult.NotFound
+    }
+}
+
+val HEATHROW_TO_JFK: Route = Route(
+    airline = "British Airways",
+    originIata = "LHR",
+    destinationIata = "JFK",
+)
+
+fun routeFound(route: Route = HEATHROW_TO_JFK): RouteResult.Found =
+    RouteResult.Found(route, "Route data by adsbdb.com — https://www.adsbdb.com")
 
 class FakeFieldOfViewProvider(
     var fov: CameraProjection.FieldOfView? = PREVIEW_FOV,

@@ -120,6 +120,7 @@
     <!-- Attribution : une condition d\'utilisation du flux, pas une politesse -->
     <string name="positions_age">Positions il y a %1$s s</string>
     <string name="attribution">Trafic en direct par %1$s</string>
+    <string name="route_attribution">Itinéraires par %1$s</string>
     <string name="cd_attribution_link">Ouvrir %1$s</string>
 
     <!-- Points cardinaux -->

@@ -29,6 +29,7 @@ import systems.montara.flightpointer.engine.OrientationProvider
 import systems.montara.flightpointer.engine.OrientationReading
 import systems.montara.flightpointer.engine.SkyEngine
 import systems.montara.flightpointer.net.AdsbTrafficSource
+import systems.montara.flightpointer.net.AdsbdbRouteSource
 import systems.montara.flightpointer.ui.SkyScreen
 
 /**
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 context = this,
                 previewAspectRatio = { previewAspectRatio.value },
             ),
+            routeSource = AdsbdbRouteSource(),
             scope = lifecycleScope,
         )
     }
