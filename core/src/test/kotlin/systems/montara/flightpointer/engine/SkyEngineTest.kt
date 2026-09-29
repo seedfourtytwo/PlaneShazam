@@ -401,6 +401,38 @@ class SkyEngineTest {
     }
 
     @Test
+    fun `unpinning takes the route and its credit off screen`(): Unit = runTest {
+        val plane = trafficAt("aab016", bearingDegrees = 0.0, groundKm = 10.0, callsign = "BAW121")
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        rig.routes.answers["BAW121"] = routeFound()
+        rig.engine.pin(IcaoHex("aab016"))
+        frame(rig, pointingAtTraffic(plane))
+        assertNotNull(rig.state.routeAttribution)
+
+        rig.engine.clearPin()
+        frame(rig, pointingAtTraffic(plane))
+
+        assertNull(rig.state.inCone.single().route)
+        assertNull(rig.state.routeAttribution)
+    }
+
+    @Test
+    fun `pinning again asks the source again, so its expiry is honoured`(): Unit = runTest {
+        val plane = trafficAt("aab017", bearingDegrees = 0.0, groundKm = 10.0, callsign = "BAW122")
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        rig.routes.answers["BAW122"] = routeFound()
+        rig.engine.pin(IcaoHex("aab017"))
+        frame(rig, pointingAtTraffic(plane))
+        rig.engine.clearPin()
+        frame(rig, pointingAtTraffic(plane))
+        rig.engine.pin(IcaoHex("aab017"))
+        frame(rig, pointingAtTraffic(plane))
+
+        assertEquals(listOf("BAW122", "BAW122"), rig.routes.lookups)
+        assertEquals(HEATHROW_TO_JFK, rig.state.inCone.single().route)
+    }
+
+    @Test
     fun `nothing is looked up for aircraft that are merely in view`(): Unit = runTest {
         val plane = trafficAt("aab011", bearingDegrees = 0.0, groundKm = 10.0, callsign = "BAW118")
         val rig = rig(result = feedSuccess(listOf(plane)))

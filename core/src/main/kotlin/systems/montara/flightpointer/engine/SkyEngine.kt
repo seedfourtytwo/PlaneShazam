@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import systems.montara.flightpointer.geo.CameraProjection
@@ -75,9 +74,9 @@ class SkyEngine(
     private val pinnedHex = MutableStateFlow<IcaoHex?>(null)
 
     /**
-     * Routes found so far, by Callsign. Only ever filled for aircraft the user
-     * pinned, so it stays a handful of entries; kept in memory only, because
-     * adsbdb's licence allows display and nothing more.
+     * The pinned aircraft's route, keyed by its Callsign, and nothing else: it
+     * leaves the screen when the pin does. Repeat lookups are the source's to
+     * answer from its own cache, which knows when an answer has gone stale.
      */
     private val routes = MutableStateFlow<Map<Callsign, RouteResult.Found>>(emptyMap())
 
@@ -152,11 +151,12 @@ class SkyEngine(
         combine(pinnedHex, feed) { pin, state ->
             pin?.let { hex -> state.success?.traffic?.firstOrNull { it.aircraft.hex == hex }?.callsign }
         }.distinctUntilChanged().collectLatest { callsign ->
-            if (callsign == null || callsign in routes.value) return@collectLatest
+            routes.value = emptyMap()
+            if (callsign == null) return@collectLatest
             while (true) {
                 when (val result = routeSource.routeFor(callsign)) {
                     is RouteResult.Found -> {
-                        routes.update { it + (callsign to result) }
+                        routes.value = mapOf(callsign to result)
                         return@collectLatest
                     }
                     RouteResult.NotFound -> return@collectLatest

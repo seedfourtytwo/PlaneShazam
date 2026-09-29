@@ -137,7 +137,7 @@ fun SkyScreen(
         // States where aiming the phone achieves nothing until the user acts.
         // Drawn last so they cover the image and everything on it — except feed
         // trouble while the last positions are still good enough to draw.
-        if (!state.drawsSky()) {
+        if (!state.ridingOutFeedTrouble()) {
             BlockingStatus(
                 status = status,
                 onRequestPermissions = onRequestPermissions,
@@ -154,19 +154,24 @@ fun SkyScreen(
 }
 
 /**
- * Whether there are bubbles to draw. Feed trouble does not end that by itself:
- * the engine keeps the last positions through its staleness grace period, and a
- * single dropped poll blanking the sky would make the grace period pointless.
+ * Feed trouble while the last positions are still fresh enough to draw.
+ *
+ * The engine keeps them through its staleness grace period, and a single dropped
+ * poll blanking the sky would make the grace period pointless. Decided by the
+ * positions' freshness, not by what is in view: otherwise panning onto empty sky
+ * would flash the full sheet on and off.
  */
-private fun SkyState.drawsSky(): Boolean = inCone.isNotEmpty() && when (status) {
-    SkyStatus.Tracking, SkyStatus.RateLimited, SkyStatus.Offline, is SkyStatus.ProviderError -> true
-    else -> false
-}
+private fun SkyState.ridingOutFeedTrouble(): Boolean =
+    (status == SkyStatus.Offline || status is SkyStatus.ProviderError) && positionsAgeMillis != null
+
+/** Whether there are bubbles to draw. */
+private fun SkyState.drawsSky(): Boolean = inCone.isNotEmpty() &&
+    (status == SkyStatus.Tracking || status == SkyStatus.RateLimited || ridingOutFeedTrouble())
 
 /** Whether this state leaves the live image visible and worth annotating. */
 private fun SkyState.showsChrome(): Boolean = when (status) {
     SkyStatus.Tracking, SkyStatus.WaitingForFix, SkyStatus.RateLimited, is SkyStatus.NothingInView -> true
-    SkyStatus.Offline, is SkyStatus.ProviderError -> drawsSky()
+    SkyStatus.Offline, is SkyStatus.ProviderError -> ridingOutFeedTrouble()
     SkyStatus.NeedsCameraPermission, SkyStatus.NeedsLocationPermission, SkyStatus.SensorsBlocked,
     SkyStatus.LocationDisabled,
     -> false
@@ -223,8 +228,8 @@ private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
                     accent = Instrument.Caution,
                 )
 
-                // Only reached while the last positions are still drawn; with
-                // nothing left to draw these are full sheets instead.
+                // Only reached while the last positions are still fresh; once
+                // they go stale these are full sheets instead.
                 SkyStatus.Offline -> StatusStrip(
                     title = stringResource(R.string.offline_title),
                     body = stringResource(R.string.last_known_positions_body),
