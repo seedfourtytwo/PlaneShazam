@@ -1,18 +1,8 @@
 package systems.montara.flightpointer.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.center
@@ -24,11 +14,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import systems.montara.flightpointer.R
 import systems.montara.flightpointer.engine.SkyState
 import systems.montara.flightpointer.engine.SkyStatus
@@ -36,8 +23,8 @@ import systems.montara.flightpointer.model.Candidate
 import systems.montara.flightpointer.model.IcaoHex
 
 /**
- * The panel for empty sky: how many aircraft are around, and which way to turn for
- * each one of them.
+ * The heading for empty sky: how many aircraft are around, and which way to turn for
+ * the one the user cares about.
  *
  * The first field test replaced what used to be here, and the report is worth
  * keeping: "it says 3, the arrow pointing does not really move when I move and I
@@ -47,10 +34,10 @@ import systems.montara.flightpointer.model.IcaoHex
  * a single number with a single arrow, so there was no way to know which of the
  * three the arrow was about, or to choose one.
  *
- * So: the count is a heading, the aircraft are rows, and every direction is
- * relative to where the phone is pointed right now — [SkyState.pointingAzimuthDegrees]
- * is what makes that possible. An arrow that moves when the user moves is the whole
- * point of an arrow.
+ * So: the count is a heading, every direction is relative to where the phone is
+ * pointed right now — [SkyState.pointingAzimuthDegrees] is what makes that possible —
+ * and the aircraft themselves are rows in [AircraftListPanel] underneath, which is
+ * one list shared with the tracking state rather than a second one built here.
  */
 @Composable
 internal fun NothingInViewStrip(
@@ -58,7 +45,6 @@ internal fun NothingInViewStrip(
     nearby: List<Candidate>,
     pinned: IcaoHex?,
     pointingAzimuthDegrees: Double?,
-    onTapAircraft: (IcaoHex) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalResources.current
@@ -117,168 +103,43 @@ internal fun NothingInViewStrip(
         )
     }
 
-    val shown = nearby.take(MAX_ROWS)
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        StatusStrip(
-            title = if (status.nearbyCount > 0) {
-                pluralStringResource(R.plurals.nearby_count, status.nearbyCount, status.nearbyCount)
-            } else {
-                stringResource(R.string.nothing_title)
-            },
-            body = body,
-            accent = Instrument.Phosphor,
-            trailing = nearestDirection?.let {
-                {
-                    when (it) {
-                        // Amber when it is following the selected aircraft, so the
-                        // arrow and the highlighted row read as the same thing.
-                        is Direction.Turn -> RelativeArrow(
-                            turnDegrees = it.degrees,
-                            size = DIAL_SIZE,
-                            tint = if (chosen != null) Instrument.Caution else Instrument.Phosphor,
-                            description = if (chosen != null && targetLabel != null) {
-                                stringResource(
-                                    R.string.cd_relative_arrow_pinned,
-                                    targetLabel,
-                                    Readouts.turnWords(resources, it.degrees),
-                                )
-                            } else {
-                                stringResource(
-                                    R.string.cd_relative_arrow,
-                                    Readouts.turnWords(resources, it.degrees),
-                                )
-                            },
-                        )
+    StatusStrip(
+        modifier = modifier,
+        title = if (status.nearbyCount > 0) {
+            pluralStringResource(R.plurals.nearby_count, status.nearbyCount, status.nearbyCount)
+        } else {
+            stringResource(R.string.nothing_title)
+        },
+        body = body,
+        accent = Instrument.Phosphor,
+        trailing = nearestDirection?.let {
+            {
+                when (it) {
+                    // Amber when it is following the selected aircraft, so the
+                    // arrow and the highlighted row read as the same thing.
+                    is Direction.Turn -> RelativeArrow(
+                        turnDegrees = it.degrees,
+                        size = DIAL_SIZE,
+                        tint = if (chosen != null) Instrument.Caution else Instrument.Phosphor,
+                        description = if (chosen != null && targetLabel != null) {
+                            stringResource(
+                                R.string.cd_relative_arrow_pinned,
+                                targetLabel,
+                                Readouts.turnWords(resources, it.degrees),
+                            )
+                        } else {
+                            stringResource(
+                                R.string.cd_relative_arrow,
+                                Readouts.turnWords(resources, it.degrees),
+                            )
+                        },
+                    )
 
-                        is Direction.Compass -> BearingDial(degrees = it.degrees, size = DIAL_SIZE)
-                    }
-                }
-            },
-        )
-        if (shown.isNotEmpty()) {
-            InstrumentPanel(
-                modifier = Modifier.fillMaxWidth(),
-                accent = Instrument.HairlineFaint,
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 7.dp),
-            ) {
-                Column {
-                    // Said once, above the rows, rather than on each of them: it is
-                    // a fact about the phone's attitude, not about any aircraft.
-                    if (pointingAzimuthDegrees == null) {
-                        Text(
-                            text = stringResource(R.string.nearby_compass_only),
-                            style = Instrument.Body.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                            modifier = Modifier.padding(bottom = 5.dp),
-                        )
-                    }
-                    shown.forEachIndexed { index, candidate ->
-                        // A hairline between rows, so four of them read as four
-                        // things to choose from rather than as a paragraph.
-                        if (index > 0) Hairline()
-                        NearbyRow(
-                            candidate = candidate,
-                            direction = direction(candidate.sky.azimuthDegrees, pointingAzimuthDegrees),
-                            pinned = candidate.hex == pinned,
-                            onTap = { onTapAircraft(candidate.hex) },
-                        )
-                    }
-                    // The rest are further round still, so they are the ones the
-                    // user is least likely to turn to. A count of them beats four
-                    // more rows pushing the camera off the screen.
-                    val hidden = nearby.size - shown.size
-                    if (hidden > 0) {
-                        Text(
-                            text = pluralStringResource(R.plurals.nearby_more, hidden, hidden),
-                            style = Instrument.ReadoutSmall.copy(
-                                fontSize = 11.sp,
-                                color = Instrument.TextSecondary,
-                            ),
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
+                    is Direction.Compass -> BearingDial(degrees = it.degrees, size = DIAL_SIZE)
                 }
             }
-        }
-    }
-}
-
-/**
- * One aircraft, told apart from the others and choosable.
- *
- * Two lines because one could not carry it: the top line is what to call this
- * aircraft and how far away it is, the bottom line is what it is and which way to
- * turn. Tapping pins it, which is what makes the list useful — pin the one you
- * want, then turn until its bubble appears, with the card on screen to confirm it
- * is the same aircraft.
- */
-@Composable
-private fun NearbyRow(
-    candidate: Candidate,
-    direction: Direction,
-    pinned: Boolean,
-    onTap: () -> Unit,
-) {
-    val resources = LocalResources.current
-    val interactions = remember { MutableInteractionSource() }
-    val tint = if (pinned) Instrument.Caution else Instrument.Phosphor
-    val label = Readouts.title(candidate)
-    val distance = Readouts.distance(resources, candidate.sky.slantRangeMeters)
-    val heading = when (direction) {
-        is Direction.Turn -> Readouts.turnWords(resources, direction.degrees)
-        is Direction.Compass -> resources.getString(
-            R.string.nearby_bearing,
-            Readouts.cardinal(resources, direction.degrees),
-            Readouts.degreesText(resources, direction.degrees),
-        )
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickableNoRipple(interactions, Role.Button, onTap)
-            .padding(vertical = 5.dp)
-            .semanticsLabel(
-                resources.getString(R.string.cd_nearby_row, label, distance, heading) + ", " +
-                    resources.getString(if (pinned) R.string.tap_to_unpin else R.string.tap_to_pin),
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        // No dial at all in the compass case: four north-up roses in a column would
-        // be four decorations, and the words above them already say why there is no
-        // arrow to draw.
-        if (direction is Direction.Turn) {
-            RelativeArrow(turnDegrees = direction.degrees, size = ROW_DIAL_SIZE, tint = tint)
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(
-                text = label,
-                style = Instrument.ReadoutSmall.copy(color = tint),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.joined_two, shortType(resources, candidate), heading),
-                style = Instrument.ReadoutSmall.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    color = Instrument.TextSecondary,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Text(
-            text = distance,
-            style = Instrument.ReadoutSmall.copy(color = Instrument.TextSecondary),
-            maxLines = 1,
-        )
-    }
+        },
+    )
 }
 
 /**
@@ -289,7 +150,7 @@ private fun NearbyRow(
  * [Turn] is measured from where the camera points and moves when the user does, a
  * [Compass] bearing is measured from true north and does not.
  */
-private sealed interface Direction {
+internal sealed interface Direction {
     /** Degrees to turn: negative left, positive right. */
     data class Turn(val degrees: Double) : Direction
 
@@ -303,7 +164,7 @@ private sealed interface Direction {
  * in — so there is no turn to compute and the panel says so instead of inventing
  * one.
  */
-private fun direction(bearingDegrees: Double, pointingAzimuthDegrees: Double?): Direction =
+internal fun direction(bearingDegrees: Double, pointingAzimuthDegrees: Double?): Direction =
     if (pointingAzimuthDegrees == null) {
         Direction.Compass(bearingDegrees)
     } else {
@@ -410,14 +271,4 @@ private fun DrawScope.drawPointer(centre: Offset, radius: Float, degrees: Float,
     }
 }
 
-/**
- * How many rows before the list stops being a help.
- *
- * Four leaves the camera visible on the shortest supported screen, and the ones cut
- * are by definition the furthest round — the aircraft a user is least likely to
- * turn towards.
- */
-private const val MAX_ROWS: Int = 4
-
 private val DIAL_SIZE: Dp = 54.dp
-private val ROW_DIAL_SIZE: Dp = 26.dp

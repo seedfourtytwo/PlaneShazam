@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -294,22 +293,6 @@ internal fun PinnedCard(
         modifier = if (onUnpin != null) modifier.clickable(onClick = onUnpin) else modifier,
         onUnpin = onUnpin,
     )
-}
-
-/** How many other aircraft the cone holds, so the emphasis never reads as a claim. */
-@Composable
-internal fun ConeSummary(others: Int, modifier: Modifier = Modifier) {
-    if (others <= 0) return
-    Box(
-        modifier
-            .background(Instrument.Panel, RoundedCornerShape(Instrument.CornerSmall))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-    ) {
-        Text(
-            text = pluralStringResource(R.plurals.others_in_cone, others, others),
-            style = Instrument.ReadoutSmall.copy(fontSize = 11.sp, color = Instrument.TextSecondary),
-        )
-    }
 }
 
 /**

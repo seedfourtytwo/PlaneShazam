@@ -94,17 +94,27 @@
     <string name="turn_behind">directly behind you</string>
     <string name="cd_relative_arrow">Nearest aircraft: %1$s</string>
 
-    <!-- The itemised nearby list: one row per aircraft, so three can be told apart. -->
+    <!--
+      The one aircraft list: every aircraft the app can see, on screen or not, one row
+      each so they can be told apart and chosen between.
+    -->
     <string name="nearby_bearing">%1$s %2$s</string>
     <string name="nearby_compass_only">Phone is aimed too near straight up to tell which way you are facing, so these are compass bearings, not turns.</string>
     <string name="cd_nearby_row">Aircraft %1$s, %2$s away, %3$s</string>
-    <plurals name="nearby_more">
-        <item quantity="one">+%1$d more, further round</item>
-        <item quantity="other">+%1$d more, further round</item>
+    <string name="list_on_screen">on your screen</string>
+    <string name="list_past_the_edge">just past the edge</string>
+    <string name="list_show_fewer">Show fewer</string>
+    <plurals name="list_more">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
     </plurals>
-    <plurals name="others_in_cone">
-        <item quantity="one">%1$d other in the cone — tap it to pin it</item>
-        <item quantity="other">%1$d others in the cone — tap one to pin it</item>
+    <plurals name="cd_list_expand">
+        <item quantity="one">Show %1$d more aircraft</item>
+        <item quantity="other">Show all %1$d more aircraft</item>
+    </plurals>
+    <plurals name="cd_list_collapse">
+        <item quantity="one">Show fewer, hiding %1$d aircraft</item>
+        <item quantity="other">Show fewer, hiding %1$d aircraft</item>
     </plurals>
     <plurals name="nearby_count">
         <item quantity="one">%1$d aircraft nearby</item>

@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -56,10 +57,13 @@ import kotlin.math.atan2
  *
  * Two rules hold this layer together.
  *
- * **It never picks a winner.** When the cone holds four aircraft the hardware
- * genuinely cannot say which one the user means, so all four are marked and all
- * four are named. The one nearest the centre gets the full readout and the rest
- * get a one-line tag; that is emphasis, not a claim.
+ * **It never picks a winner — but the user may.** When the cone holds four
+ * aircraft the hardware genuinely cannot say which one the user means, so all four
+ * are marked and all four are named. The one nearest the centre gets the full
+ * readout and the rest get a one-line tag; that is emphasis, not a claim. Once the
+ * user themselves chooses one, though, the claim is theirs and the drawing says so
+ * loudly: their aircraft goes amber and heavy, everything else steps back to dim
+ * cyan, and the amber one is drawn last so nothing can cover it.
  *
  * **Nothing snaps.** Drawn positions come from [SkyMotion], which chases the
  * reported position rather than jumping to it, and does so in the draw phase so
@@ -81,8 +85,16 @@ internal fun SkyOverlay(
     // otherwise the one nearest the centre, which the engine has put first.
     val detailed = inCone.firstOrNull { it.key == pinned?.value } ?: inCone.firstOrNull()
 
+    // Selected last, so the one mark the user is actually hunting for can never end
+    // up underneath somebody else's tag. The sort is stable, so everything else
+    // keeps the engine's order — and each aircraft keeps its original rank, which is
+    // what steps the tags apart vertically.
+    val order = remember(inCone, pinned) {
+        inCone.withIndex().sortedBy { (_, projected) -> if (projected.key == pinned?.value) 1 else 0 }
+    }
+
     Box(modifier.fillMaxSize()) {
-        inCone.forEachIndexed { rank, projected ->
+        order.forEach { (rank, projected) ->
             val position = motion.follow(projected.key, projected.pointIn(frame))
             val isPinned = projected.key == pinned?.value
             val isDetailed = projected.key == detailed?.key
@@ -90,10 +102,17 @@ internal fun SkyOverlay(
 
             if (!projected.inFrame) {
                 EdgeIndicator(position, frame, projected.candidate, isPinned, onTap)
-                return@forEachIndexed
+                return@forEach
             }
 
-            AircraftMarker(position, isDetailed, isPinned, projected.candidate, onTap)
+            AircraftMarker(
+                position = position,
+                emphasised = isDetailed,
+                selected = isPinned,
+                otherSelected = pinned != null && !isPinned,
+                candidate = projected.candidate,
+                onTap = onTap,
+            )
 
             // The full readout floats beside its marker only while nothing is
             // pinned. Once something is pinned the detail moves to a card fixed
@@ -108,6 +127,18 @@ internal fun SkyOverlay(
                         pinned = false,
                     )
                 }
+            } else if (isPinned) {
+                // Named, not just circled. A user who picked a row from the list and
+                // looked up needs to read the same callsign back off the sky before
+                // they will believe the app marked the right aeroplane.
+                AnchoredPanel(
+                    position = position,
+                    frame = frame,
+                    gap = SELECTED_TAG_GAP,
+                    onTap = onTap,
+                ) {
+                    SelectedTag(projected.candidate)
+                }
             } else {
                 // Tags drop further the further down the ranking an aircraft is.
                 // Two aircraft a degree apart project to nearly the same pixel,
@@ -119,7 +150,7 @@ internal fun SkyOverlay(
                     gap = TAG_GAP + (TAG_STEP * rank),
                     onTap = onTap,
                 ) {
-                    SecondaryTag(projected.candidate, isPinned)
+                    SecondaryTag(projected.candidate, receded = pinned != null)
                 }
             }
         }
@@ -180,28 +211,36 @@ internal fun Reticle(frame: Rect) {
 }
 
 /**
- * The ring drawn on the aircraft, and the tap target that pins it.
+ * The ring drawn on the aircraft, and the tap target that selects it.
  *
  * Deliberately larger than it looks: the ring is 22dp, the touchable box 48dp,
  * because the thing being aimed at is a speck five miles up and the phone is
  * being waved around.
+ *
+ * The selected aircraft gets a different mark, not a differently coloured one. A
+ * thin amber circle among thin cyan circles is a colour difference, and colour is
+ * exactly what a bright sky, a dark hillside and a colour-blind user each take
+ * away — so the chosen one also gets a heavier ring, a halo outside it, four ticks
+ * and a pip in the middle. It is meant to be findable at arm's length in one glance,
+ * because that glance is the whole promise of picking a row from the list.
  */
 @Composable
 private fun AircraftMarker(
     position: State<Offset>,
     emphasised: Boolean,
-    pinned: Boolean,
+    selected: Boolean,
+    otherSelected: Boolean,
     candidate: Candidate,
     onTap: () -> Unit,
 ) {
     val resources = LocalResources.current
     val interactions = remember { MutableInteractionSource() }
-    val tint = markerTint(emphasised, pinned)
+    val tint = markerTint(emphasised, selected, otherSelected)
     val description = stringResource(
         R.string.cd_aircraft_bubble,
         Readouts.title(candidate),
         Readouts.distance(resources, candidate.sky.slantRangeMeters),
-    ) + ", " + stringResource(if (pinned) R.string.tap_to_unpin else R.string.tap_to_pin)
+    ) + ", " + stringResource(if (selected) R.string.tap_to_unpin else R.string.tap_to_pin)
     Box(
         modifier = Modifier
             .size(TARGET_SIZE)
@@ -214,29 +253,73 @@ private fun AircraftMarker(
             .semanticsLabel(description),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(RING_SIZE)) {
-            val radius = size.minDimension / 2f - 1.dp.toPx()
-            // A dark under-ring first: over bright cloud a thin cyan circle
-            // disappears, and this is the one mark that must never be lost.
+        Canvas(Modifier.size(if (selected) SELECTED_RING_SIZE else RING_SIZE)) {
+            val outer = size.minDimension / 2f - 1.dp.toPx()
+            if (!selected) {
+                // A dark under-ring first: over bright cloud a thin cyan circle
+                // disappears, and this is the one mark that must never be lost.
+                drawCircle(
+                    color = Instrument.Ink.copy(alpha = 0.6f),
+                    radius = outer,
+                    style = Stroke(width = 3.5.dp.toPx()),
+                )
+                drawCircle(
+                    color = tint,
+                    radius = outer,
+                    style = Stroke(width = if (emphasised) 2.dp.toPx() else 1.dp.toPx()),
+                )
+                if (emphasised) drawCircle(color = tint, radius = 1.5.dp.toPx())
+                return@Canvas
+            }
+            val ring = outer * 0.55f
             drawCircle(
-                color = Instrument.Ink.copy(alpha = 0.6f),
-                radius = radius,
-                style = Stroke(width = 3.5.dp.toPx()),
+                color = Instrument.Ink.copy(alpha = 0.7f),
+                radius = ring,
+                style = Stroke(width = 5.5.dp.toPx()),
             )
+            drawCircle(color = tint, radius = ring, style = Stroke(width = 3.dp.toPx()))
             drawCircle(
-                color = tint,
-                radius = radius,
-                style = Stroke(width = if (emphasised || pinned) 2.dp.toPx() else 1.dp.toPx()),
+                color = tint.copy(alpha = 0.35f),
+                radius = outer * 0.95f,
+                style = Stroke(width = 1.5.dp.toPx()),
             )
-            if (emphasised || pinned) {
-                drawCircle(color = tint, radius = 1.5.dp.toPx())
+            drawCircle(color = tint, radius = 2.dp.toPx())
+            // Ticks on the diagonals, so they never line up with the ring's own
+            // edge and never hide the aircraft itself behind a stroke.
+            for (quarter in 0..3) {
+                rotate(degrees = 45f + (quarter * 90f), pivot = center) {
+                    val start = center - Offset(0f, ring + 2.dp.toPx())
+                    val end = center - Offset(0f, outer * 0.95f)
+                    drawLine(
+                        color = Instrument.Ink.copy(alpha = 0.6f),
+                        start = start,
+                        end = end,
+                        strokeWidth = 4.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    drawLine(
+                        color = tint,
+                        start = start,
+                        end = end,
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
         }
     }
 }
 
-private fun markerTint(emphasised: Boolean, pinned: Boolean) = when {
-    pinned -> Instrument.Caution
+/**
+ * Everything that is not the user's choice steps back once they have made one.
+ *
+ * Without that, the amber ring competes with a bright cyan one belonging to whatever
+ * happens to be nearest the centre of the screen, and the screen contradicts the
+ * selection the user just made.
+ */
+private fun markerTint(emphasised: Boolean, selected: Boolean, otherSelected: Boolean) = when {
+    selected -> Instrument.Caution
+    otherSelected -> Instrument.PhosphorDim
     emphasised -> Instrument.Phosphor
     else -> Instrument.PhosphorDim
 }
@@ -280,15 +363,20 @@ private fun AnchoredPanel(
     }
 }
 
-/** One line for an aircraft that is in the cone but not the emphasised one. */
+/**
+ * One line for an aircraft that is in the cone but not the emphasised one.
+ *
+ * @param receded true when the user has chosen a different aircraft, in which case
+ *   this one is still named — it has not gone away — but quietly.
+ */
 @Composable
-private fun SecondaryTag(candidate: Candidate, pinned: Boolean) {
+private fun SecondaryTag(candidate: Candidate, receded: Boolean) {
     val resources = LocalResources.current
     val shape = RoundedCornerShape(Instrument.CornerSmall)
     Box(
         Modifier
             .background(Instrument.Panel, shape)
-            .border(1.dp, if (pinned) Instrument.Caution.copy(alpha = 0.8f) else Instrument.HairlineFaint, shape)
+            .border(1.dp, Instrument.HairlineFaint, shape)
             .padding(horizontal = 6.dp, vertical = 3.dp),
     ) {
         Text(
@@ -298,10 +386,57 @@ private fun SecondaryTag(candidate: Candidate, pinned: Boolean) {
                 shortType(resources, candidate),
                 Readouts.distance(resources, candidate.sky.slantRangeMeters),
             ),
-            style = Instrument.ReadoutSmall.copy(fontSize = 11.sp, color = Instrument.TextSecondary),
+            style = Instrument.ReadoutSmall.copy(
+                fontSize = 11.sp,
+                color = if (receded) Instrument.TextSecondary.copy(alpha = 0.75f) else Instrument.TextSecondary,
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 168.dp),
+        )
+    }
+}
+
+/**
+ * The tag on the aircraft the user chose: its name, in amber, on a heavy amber edge.
+ *
+ * The badge word is the same one the card at the bottom uses, so "the amber thing in
+ * the sky" and "the amber card in my hand" are visibly the same claim about the same
+ * aeroplane.
+ */
+@Composable
+private fun SelectedTag(candidate: Candidate) {
+    val resources = LocalResources.current
+    val shape = RoundedCornerShape(Instrument.CornerSmall)
+    Column(
+        Modifier
+            .background(Instrument.Panel, shape)
+            .border(1.5.dp, Instrument.Caution, shape)
+            .padding(horizontal = 7.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp),
+    ) {
+        Text(
+            text = Readouts.title(candidate),
+            style = Instrument.ReadoutSmall.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = Instrument.Caution,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 180.dp),
+        )
+        Text(
+            text = stringResource(
+                R.string.joined_three,
+                stringResource(R.string.pinned_badge).uppercase(),
+                shortType(resources, candidate),
+                Readouts.distance(resources, candidate.sky.slantRangeMeters),
+            ),
+            style = Instrument.Legend.copy(color = Instrument.Caution.copy(alpha = 0.85f)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 180.dp),
         )
     }
 }
@@ -345,7 +480,11 @@ private fun EdgeIndicator(
                     .coerceIn(frame.top, (frame.bottom - size.height).coerceAtLeast(frame.top))
             }
             .background(Instrument.Panel, shape)
-            .border(1.dp, tint.copy(alpha = 0.7f), shape)
+            .border(
+                width = if (pinned) 1.5.dp else 1.dp,
+                color = if (pinned) tint else tint.copy(alpha = 0.7f),
+                shape = shape,
+            )
             .clickableNoRipple(interactions, Role.Button, onTap)
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .semanticsLabel(
@@ -366,7 +505,7 @@ private fun EdgeIndicator(
             // at wherever the aircraft actually is.
             val w = size.width
             val h = size.height
-            val stroke = 1.6.dp.toPx()
+            val stroke = if (pinned) 2.3.dp.toPx() else 1.6.dp.toPx()
             drawLine(tint, Offset(w * 0.25f, h * 0.15f), Offset(w * 0.75f, h * 0.5f), stroke, StrokeCap.Round)
             drawLine(tint, Offset(w * 0.75f, h * 0.5f), Offset(w * 0.25f, h * 0.85f), stroke, StrokeCap.Round)
         }
@@ -377,7 +516,13 @@ private fun EdgeIndicator(
                 shortType(resources, candidate),
                 Readouts.distance(resources, candidate.sky.slantRangeMeters),
             ),
-            style = Instrument.ReadoutSmall.copy(fontSize = 11.sp),
+            // Amber and bold when it is the chosen one, so the chevron the user is
+            // meant to swing towards is the loudest thing at the edge of the picture.
+            style = Instrument.ReadoutSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = if (pinned) FontWeight.Bold else FontWeight.Normal,
+                color = if (pinned) Instrument.Caution else Instrument.TextPrimary,
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 168.dp),
@@ -588,8 +733,14 @@ internal fun fittedFrame(size: IntSize, aspectRatio: Float?): Rect {
 private const val DEGREES_PER_RADIAN: Double = 180.0 / Math.PI
 private val TARGET_SIZE: Dp = 48.dp
 private val RING_SIZE: Dp = 22.dp
+
+/** Bigger on purpose: the chosen aircraft is the one mark that has to be found fast. */
+private val SELECTED_RING_SIZE: Dp = 40.dp
 private val EDGE_INSET: Dp = 26.dp
 private val PANEL_INSET: Dp = 8.dp
 private val MARKER_GAP: Dp = 30.dp
 private val TAG_GAP: Dp = 20.dp
 private val TAG_STEP: Dp = 17.dp
+
+/** Clear of the selected marker's halo, which reaches further than an ordinary ring. */
+private val SELECTED_TAG_GAP: Dp = 27.dp

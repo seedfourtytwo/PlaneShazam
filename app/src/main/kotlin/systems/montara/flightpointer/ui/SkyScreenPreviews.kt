@@ -1,7 +1,17 @@
 package systems.montara.flightpointer.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import systems.montara.flightpointer.engine.Attribution
 import systems.montara.flightpointer.engine.ProjectedCandidate
 import systems.montara.flightpointer.engine.SkyState
@@ -157,6 +167,219 @@ private fun PreviewOffEdge() {
     )
 }
 
+// --------------------------------------------------------- the aircraft list
+
+/**
+ * Two aircraft, both on screen: the list at its simplest.
+ *
+ * Nothing is hidden, so there is no control to reveal anything — an expander that
+ * reveals nothing would be a button that does nothing. This is also the picture that
+ * says the list exists at all while the app is tracking, which is the whole change:
+ * before this, anything in the cone replaced the list with a count.
+ */
+@Preview(name = "List · two aircraft", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewListOfTwo() {
+    PreviewScreen(
+        SkyState(
+            status = SkyStatus.Tracking,
+            inCone = listOf(
+                projected(airFrance(), x = 0.44, y = 0.36, separation = 1.2),
+                projected(citation(), x = 0.66, y = 0.55, separation = 4.1),
+            ),
+            orientationAccuracy = OrientationAccuracy.HIGH,
+            attribution = ADSB_FI,
+            positionsAgeMillis = 2_400L,
+            pointingAzimuthDegrees = 76.0,
+        ),
+    )
+}
+
+/**
+ * A full sky: ten aircraft, four of them in the cone, six a turn away.
+ *
+ * Collapsed, which is the default whenever there are more than three, so the camera
+ * keeps the screen. Three rows and "+7 more" — and the three are the three the user
+ * is most likely to want, because in-cone comes first and the engine has already
+ * sorted each group by how little work it is to look at.
+ */
+@Preview(name = "List · busy sky (10), collapsed", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewBusySkyCollapsed() {
+    PreviewScreen(busySky())
+}
+
+/**
+ * The same ten, expanded and scrolled into the middle.
+ *
+ * The list alone rather than the whole screen, because "expanded" and "scrolled to
+ * row five" live inside the panel's own state and a preview cannot reach in and set
+ * them — so the panel takes them as parameters, and this is what that is for. Above
+ * it on a real phone is the camera, unchanged.
+ *
+ * Two things to check here. The list stops at 45% of the window however many rows
+ * there are, so more than half the sky is still visible; and the control at the
+ * bottom has turned into the way back, in the same place the user tapped to get here.
+ */
+@Preview(name = "List · busy sky (10), expanded", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewBusySkyExpanded() {
+    val state = busySky()
+    Box(Modifier.fillMaxSize().background(Instrument.Ink)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Spacer(Modifier.weight(1f))
+            AircraftListPanel(
+                rows = aircraftRows(state.inCone, state.nearby),
+                selected = state.pinned,
+                pointingAzimuthDegrees = state.pointingAzimuthDegrees,
+                expanded = true,
+                onToggleExpanded = {},
+                listState = rememberLazyListState(initialFirstVisibleItemIndex = 4),
+                onTapAircraft = {},
+            )
+        }
+    }
+}
+
+/**
+ * One aircraft chosen, and it is in the cone: the picture the whole feature rests on.
+ *
+ * The user tapped a row and looked up. What has to happen is that exactly one thing
+ * in the sky changed and it is impossible to miss — a heavier amber ring with a halo
+ * and four ticks, named in amber beside it, while the three cyan rings around it step
+ * back to dim. If two marks compete for attention in this preview, the feature has
+ * failed and nothing else about it matters.
+ */
+@Preview(name = "List · selected, in the cone", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewSelectedInCone() {
+    val chosen = ryanair()
+    PreviewScreen(
+        SkyState(
+            status = SkyStatus.Tracking,
+            inCone = listOf(
+                projected(airFrance(), x = 0.5, y = 0.31, separation = 0.9),
+                projected(chosen, x = 0.33, y = 0.52, separation = 2.6),
+                projected(businessJet(), x = 0.71, y = 0.44, separation = 4.4),
+                projected(easyJet(), x = 0.58, y = 0.66, separation = 5.6),
+            ),
+            nearby = listOf(
+                candidateAt(lightAircraft(), azimuth = 214.0, rangeKm = 9.1, separation = 62.0),
+                candidateAt(militaryTransport(), azimuth = 298.0, rangeKm = 36.4, separation = 141.0),
+            ),
+            pinned = chosen.traffic.aircraft.hex,
+            orientationAccuracy = OrientationAccuracy.HIGH,
+            attribution = ADSB_FI,
+            positionsAgeMillis = 2_400L,
+            pointingAzimuthDegrees = 61.0,
+        ),
+    )
+}
+
+/**
+ * One aircraft chosen from further down the list, where it is still a turn away.
+ *
+ * Tracking, so other aircraft are on screen and keep their rings — but the amber row
+ * and its amber needle belong to something that is not in the picture yet, and the
+ * needle swings as the user turns. Worth looking at because there is no pinned card
+ * here: the card reads from what is in the cone, and this aircraft is not, so the row
+ * is the only thing carrying the selection until the user turns far enough.
+ */
+@Preview(name = "List · selected, further round", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewSelectedNearby() {
+    val chosen = medevacHelicopter()
+    PreviewScreen(
+        SkyState(
+            status = SkyStatus.Tracking,
+            inCone = listOf(
+                projected(airFrance(), x = 0.52, y = 0.4, separation = 1.6),
+                projected(cargo(), x = 0.28, y = 0.61, separation = 4.8),
+            ),
+            nearby = listOf(
+                candidateAt(chosen, azimuth = 141.0, rangeKm = 4.7, separation = 58.0),
+                candidateAt(citation(), azimuth = 196.0, rangeKm = 22.8, separation = 104.0),
+                candidateAt(lightAircraft(), azimuth = 243.0, rangeKm = 11.9, separation = 152.0),
+                candidateAt(unknownAircraft(), azimuth = 288.0, rangeKm = 18.3, separation = 168.0),
+            ),
+            pinned = chosen.traffic.aircraft.hex,
+            orientationAccuracy = OrientationAccuracy.HIGH,
+            attribution = ADSB_FI,
+            positionsAgeMillis = 2_400L,
+            pointingAzimuthDegrees = 88.0,
+        ),
+    )
+}
+
+/**
+ * Empty sky, and the same list underneath the heading that was always there.
+ *
+ * The count, the words and the big arrow are unchanged — and the arrow is amber
+ * because it is following the aircraft the user chose, four rows down, behind the
+ * control. The list below it is the same component the tracking states use, not a
+ * second one built for this screen.
+ */
+@Preview(name = "List · under the empty-sky heading", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewNothingInViewWithList() {
+    val chosen = lightAircraft()
+    PreviewScreen(
+        SkyState(
+            status = SkyStatus.NothingInView(nearbyCount = 7, nearestBearingDegrees = 47.0),
+            nearby = listOf(
+                candidateAt(ryanair(), azimuth = 47.0, rangeKm = 6.8, separation = 21.0),
+                candidateAt(easyJet(), azimuth = 88.0, rangeKm = 15.3, separation = 54.0),
+                candidateAt(citation(), azimuth = 311.0, rangeKm = 22.8, separation = 71.0),
+                candidateAt(chosen, azimuth = 129.0, rangeKm = 9.1, separation = 96.0),
+                candidateAt(cargo(), azimuth = 204.0, rangeKm = 41.2, separation = 128.0),
+                candidateAt(militaryTransport(), azimuth = 251.0, rangeKm = 36.4, separation = 149.0),
+                candidateAt(unknownAircraft(), azimuth = 287.0, rangeKm = 18.3, separation = 174.0),
+            ),
+            pinned = chosen.traffic.aircraft.hex,
+            orientationAccuracy = OrientationAccuracy.HIGH,
+            attribution = ADSB_FI,
+            positionsAgeMillis = 2_400L,
+            pointingAzimuthDegrees = 26.0,
+        ),
+    )
+}
+
+/**
+ * Ten aircraft as the real feed hands them over: airline callsigns, two airframes
+ * with no callsign at all so the registration is their only name, one with a callsign
+ * and no registration, and one that transmits nothing but its hex.
+ *
+ * One of the four in the cone is past the edge of the picture, which is what the cone
+ * being round and the screen being rectangular does — its row gets a chevron rather
+ * than a ring, pointing the same way the one in the sky does.
+ */
+private fun busySky(): SkyState = SkyState(
+    status = SkyStatus.Tracking,
+    inCone = listOf(
+        projected(airFrance(), x = 0.48, y = 0.38, separation = 1.1),
+        projected(ryanair(), x = 0.67, y = 0.29, separation = 3.0),
+        projected(unknownAircraft(), x = 0.31, y = 0.57, separation = 4.6),
+        projected(cargo(), x = 1.07, y = 0.41, separation = 6.3, inFrame = false),
+    ),
+    nearby = listOf(
+        candidateAt(easyJet(), azimuth = 103.0, rangeKm = 15.3, separation = 27.0),
+        candidateAt(citation(), azimuth = 138.0, rangeKm = 22.8, separation = 63.0),
+        candidateAt(medevacHelicopter(), azimuth = 172.0, rangeKm = 4.7, separation = 88.0),
+        candidateAt(businessJet(), azimuth = 221.0, rangeKm = 24.6, separation = 119.0),
+        candidateAt(lightAircraft(), azimuth = 264.0, rangeKm = 9.1, separation = 147.0),
+        candidateAt(militaryTransport(), azimuth = 309.0, rangeKm = 36.4, separation = 166.0),
+    ),
+    orientationAccuracy = OrientationAccuracy.HIGH,
+    attribution = ADSB_FI,
+    positionsAgeMillis = 2_400L,
+    pointingAzimuthDegrees = 82.0,
+)
+
 // ------------------------------------------------------------ compass warning
 
 @Preview(name = "Compass · low", device = PIXEL_9, showBackground = true)
@@ -237,11 +460,11 @@ private fun PreviewOneNearby() {
 }
 
 /**
- * Six nearby: four rows and a count of the rest.
+ * Six nearby: three rows and a control that reveals the other three.
  *
  * The cut is at the bottom of the list on purpose — the list is ordered by how far
- * the user must turn, so what gets dropped is what they are least likely to turn
- * towards. A sixth row would push the camera off the screen to show it.
+ * the user must turn, so what sits behind the control is what they are least likely
+ * to turn towards. They can still get at it; it just is not in the way.
  */
 @Preview(name = "Nothing in view · overflow (6)", device = PIXEL_9, showBackground = true)
 @Composable
@@ -567,6 +790,76 @@ private fun cargo(): Candidate = candidate(
     azimuth = 311.0,
     separation = 6.1,
     ageSeconds = 9.0,
+)
+
+private fun easyJet(): Candidate = candidate(
+    hex = "4ca9f2",
+    callsign = "EZY54BK",
+    registration = "G-EZTK",
+    typeCode = "A320",
+    typeDescription = "Airbus A320-214",
+    rangeKm = 15.3,
+    altitudeM = 9_750.0,
+    speedKmh = 840.0,
+    trackDegrees = 251.0,
+    elevation = 38.0,
+    azimuth = 103.0,
+    separation = 2.7,
+    ageSeconds = 3.0,
+)
+
+/**
+ * A rescue helicopter: low, slow, close, and — like most light aviation — transmitting
+ * no callsign, so its registration is the only name the list can give it.
+ */
+private fun medevacHelicopter(): Candidate = candidate(
+    hex = "3a1c04",
+    callsign = null,
+    registration = "F-HGSA",
+    typeCode = "EC45",
+    typeDescription = "Airbus H145",
+    rangeKm = 4.7,
+    altitudeM = 620.0,
+    speedKmh = 215.0,
+    trackDegrees = 17.0,
+    elevation = 11.0,
+    azimuth = 141.0,
+    separation = 8.0,
+    ageSeconds = 5.0,
+)
+
+/** A club aeroplane, registration only, barely above the trees. */
+private fun lightAircraft(): Candidate = candidate(
+    hex = "39a7c1",
+    callsign = null,
+    registration = "F-GKJD",
+    typeCode = "DR40",
+    typeDescription = "Robin DR400",
+    rangeKm = 9.1,
+    altitudeM = 1_150.0,
+    speedKmh = 195.0,
+    trackDegrees = 328.0,
+    elevation = 8.0,
+    azimuth = 214.0,
+    separation = 12.0,
+    ageSeconds = 11.0,
+)
+
+/** The other way round from the helicopter: a callsign, and no registration at all. */
+private fun militaryTransport(): Candidate = candidate(
+    hex = "3b7a16",
+    callsign = "CTM2041",
+    registration = null,
+    typeCode = "A400",
+    typeDescription = "Airbus A400M Atlas",
+    rangeKm = 36.4,
+    altitudeM = 7_300.0,
+    speedKmh = 610.0,
+    trackDegrees = 94.0,
+    elevation = 19.0,
+    azimuth = 298.0,
+    separation = 15.0,
+    ageSeconds = 8.0,
 )
 
 /**

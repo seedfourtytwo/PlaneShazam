@@ -93,19 +93,30 @@
     <string name="turn_behind">droit derrière vous</string>
     <string name="cd_relative_arrow">Avion le plus proche : %1$s</string>
 
-    <!-- La liste détaillée : une ligne par avion, pour pouvoir les distinguer -->
+    <!--
+      La liste unique : tous les avions repérés, à l\'écran ou non, une ligne chacun
+      pour pouvoir les distinguer et en choisir un.
+    -->
     <string name="nearby_bearing">%1$s %2$s</string>
     <string name="nearby_compass_only">Le téléphone est trop près de la verticale pour savoir dans quelle direction vous êtes tourné : ce sont donc des azimuts, pas des virages.</string>
     <string name="cd_nearby_row">Appareil %1$s, à %2$s, %3$s</string>
-    <plurals name="nearby_more">
-        <item quantity="one">+%1$d autre, plus loin sur les côtés</item>
-        <item quantity="other">+%1$d autres, plus loin sur les côtés</item>
-        <item quantity="many">+%1$d d\'autres, plus loin sur les côtés</item>
+    <string name="list_on_screen">sur votre écran</string>
+    <string name="list_past_the_edge">juste hors du cadre</string>
+    <string name="list_show_fewer">Réduire la liste</string>
+    <plurals name="list_more">
+        <item quantity="one">+%1$d autre</item>
+        <item quantity="other">+%1$d autres</item>
+        <item quantity="many">+%1$d autres</item>
     </plurals>
-    <plurals name="others_in_cone">
-        <item quantity="one">%1$d autre dans le cône — touchez-le pour l\'épingler</item>
-        <item quantity="other">%1$d autres dans le cône — touchez-en un pour l\'épingler</item>
-        <item quantity="many">%1$d d\'autres dans le cône — touchez-en un pour l\'épingler</item>
+    <plurals name="cd_list_expand">
+        <item quantity="one">Afficher %1$d avion de plus</item>
+        <item quantity="other">Afficher les %1$d autres avions</item>
+        <item quantity="many">Afficher les %1$d autres avions</item>
+    </plurals>
+    <plurals name="cd_list_collapse">
+        <item quantity="one">Réduire la liste, en masquant %1$d avion</item>
+        <item quantity="other">Réduire la liste, en masquant %1$d avions</item>
+        <item quantity="many">Réduire la liste, en masquant %1$d avions</item>
     </plurals>
     <plurals name="nearby_count">
         <item quantity="one">%1$d avion à proximité</item>

@@ -158,10 +158,15 @@ private fun SkyStatus.showsChrome(): Boolean = when (this) {
 }
 
 /**
- * The bottom stack: the pinned readout, what else is in the cone, the
- * working-but-waiting states, how old the positions are, and the data credit —
+ * The bottom stack: the pinned readout, the working-but-waiting states, the one
+ * list of everything in the sky, how old the positions are, and the data credit —
  * which stays put in every state, because crediting the feed is a condition of
  * using it.
+ *
+ * The list is last, nearest the thumb, and is the same list in both the tracking and
+ * the nothing-in-view states. It used to exist only in the second of them, so the
+ * moment an aircraft came into the cone the user's ability to choose a *different*
+ * one vanished and was replaced by a count of how many they could not pick from.
  */
 @Composable
 private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
@@ -181,23 +186,12 @@ private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
                     onUnpin = { onTapAircraft(pinned.candidate.traffic.aircraft.hex) },
                 )
             }
-            if (status == SkyStatus.Tracking) {
-                if (state.inCone.size > 1) {
-                    ConeSummary(others = state.inCone.size - 1)
-                } else if (state.pinned == null && state.inCone.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.tap_to_pin).uppercase(),
-                        style = Instrument.Legend.copy(shadow = Instrument.FloatingShadow),
-                    )
-                }
-            }
             when (status) {
                 is SkyStatus.NothingInView -> NothingInViewStrip(
                     status = status,
                     nearby = state.nearby,
                     pinned = state.pinned,
                     pointingAzimuthDegrees = state.pointingAzimuthDegrees,
-                    onTapAircraft = onTapAircraft,
                 )
 
                 SkyStatus.WaitingForFix -> StatusStrip(
@@ -216,6 +210,28 @@ private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
 
                 else -> Unit
             }
+            // The one affordance that is not self-evident: the bubbles in the sky are
+            // tappable too, not just the rows. Dropped as soon as something is
+            // selected, when the card and the amber ring are saying it worked.
+            if (status == SkyStatus.Tracking && state.pinned == null) {
+                Text(
+                    text = stringResource(R.string.tap_to_pin).uppercase(),
+                    style = Instrument.Legend.copy(shadow = Instrument.FloatingShadow),
+                )
+            }
+            AircraftListPanel(
+                inCone = state.inCone,
+                nearby = state.nearby,
+                selected = state.pinned,
+                pointingAzimuthDegrees = state.pointingAzimuthDegrees,
+                onTapAircraft = onTapAircraft,
+                // Second ceiling, and the one that matters on a short phone: the
+                // list may have whatever is left over after the card, the strip and
+                // the footer, and not a pixel more. The footer carries the feed's
+                // credit, which is a condition of using the feed — it may never be
+                // the thing that gets pushed off the bottom of the screen.
+                modifier = Modifier.weight(1f, fill = false),
+            )
         }
         FeedFooter(
             attribution = state.attribution,
