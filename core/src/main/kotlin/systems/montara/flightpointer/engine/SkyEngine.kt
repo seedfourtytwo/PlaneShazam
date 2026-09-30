@@ -263,6 +263,14 @@ class SkyEngine(
             }
         }
 
+        // How far above the horizon the camera looks. Unlike the azimuth this is
+        // well defined all the way to the zenith, so it is never withheld.
+        val pointingElevation = (orientation as? OrientationReading.Available)?.orientation?.let {
+            val axis = cameraAxis(it.rotationMatrix)
+            atan2(axis.z, hypot(axis.x, axis.y)) * RAD_TO_DEG
+        }
+        val here = (location as? LocationReading.Available)?.fix
+
         fun state(
             status: SkyStatus,
             inCone: List<ProjectedCandidate> = emptyList(),
@@ -277,6 +285,8 @@ class SkyEngine(
             attribution = attribution,
             pointingAzimuthDegrees = pointing,
             range = range,
+            pointingElevationDegrees = pointingElevation,
+            observerFix = here,
         )
 
         if (fov == null) return state(SkyStatus.NeedsCameraPermission)

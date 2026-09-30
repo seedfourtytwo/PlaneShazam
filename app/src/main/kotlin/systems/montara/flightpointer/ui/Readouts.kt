@@ -49,6 +49,33 @@ internal object Readouts {
     /** How far out [range] looks, as a distance: "40 km". */
     fun rangeLimit(res: Resources, range: ViewRange): String = distance(res, range.maxSlantRangeMeters)
 
+    /**
+     * The user's own position, to four decimal places: about 10 m, which is as
+     * good as a phone's fix is anyway. Any more digits would only flicker.
+     */
+    fun latitude(res: Resources, degrees: Double): String = res.getString(
+        if (degrees >= 0.0) R.string.hud_lat_north else R.string.hud_lat_south,
+        String.format(Locale.getDefault(), "%.4f", abs(degrees)),
+    )
+
+    fun longitude(res: Resources, degrees: Double): String = res.getString(
+        if (degrees >= 0.0) R.string.hud_lon_east else R.string.hud_lon_west,
+        String.format(Locale.getDefault(), "%.4f", abs(degrees)),
+    )
+
+    /**
+     * The user's height above sea level, to the nearest 10 m. Finer than an
+     * aircraft's 50 m, because on the ground 50 m is the difference between a
+     * valley and a hilltop — but GPS height is noisier than GPS position, so no
+     * finer than this.
+     */
+    fun groundAltitude(res: Resources, meters: Double): String =
+        res.getString(R.string.value_m, integer(roundToStep(meters, step = 10.0)))
+
+    /** How far off the fix may be, to the metre. */
+    fun accuracy(res: Resources, meters: Double): String =
+        res.getString(R.string.hud_accuracy, integer(meters.roundToLong().coerceAtLeast(1L)))
+
     /** Altitude above sea level, to the nearest 50 m. */
     fun altitude(res: Resources, meters: Double): String =
         res.getString(R.string.value_m, integer(roundToStep(meters, step = 50.0)))
@@ -95,7 +122,7 @@ internal object Readouts {
         },
     )
 
-    private fun cardinalShort(res: Resources, degrees: Double): String {
+    fun cardinalShort(res: Resources, degrees: Double): String {
         val n = res.getString(R.string.cardinal_n_short)
         val e = res.getString(R.string.cardinal_e_short)
         val s = res.getString(R.string.cardinal_s_short)

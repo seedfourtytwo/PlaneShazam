@@ -18,6 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
@@ -82,6 +85,15 @@ fun SkyScreen(
 ) {
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val previewAspectRatio = remember { mutableStateOf<Float?>(null) }
+    // How bright the image is, everywhere on it: written by the camera, read by
+    // every mark drawn over the image to pick colours that stand out from it.
+    val luminance = remember { mutableStateOf<LuminanceGrid?>(null) }
+    // Where each instrument landed, so each can ask how bright the image is
+    // behind it. Measured rather than assumed: whether the heading tape sits over
+    // the letterbox or over sky depends on the phone and the camera.
+    var tapeBounds by remember { mutableStateOf<Rect?>(null) }
+    var elevationBounds by remember { mutableStateOf<Rect?>(null) }
+    var positionBounds by remember { mutableStateOf<Rect?>(null) }
     val status = state.status
 
     // The shape of the preview decides the field of view, the field of view decides
@@ -106,8 +118,8 @@ fun SkyScreen(
             .onSizeChanged { viewportSize = it },
     ) {
         if (cameraIsLive) {
-            CameraLayer(displayedAspectRatio = previewAspectRatio)
-            Reticle(frame)
+            CameraLayer(displayedAspectRatio = previewAspectRatio, luminance = luminance)
+            Reticle(frame, backgroundLuminance = luminance.value?.at(0.5f, 0.5f))
         }
 
         // The sky itself. Held back until the viewport has been measured: with no
@@ -119,6 +131,22 @@ fun SkyScreen(
                 pinned = state.pinned,
                 onTapAircraft = onTapAircraft,
                 frame = frame,
+                luminance = luminance.value,
+            )
+        }
+
+        // The instruments down the right edge: how high the camera looks, beside
+        // the reticle, where the eye already is when aiming.
+        if (status.showsChrome()) {
+            ElevationScale(
+                elevationDegrees = state.pointingElevationDegrees,
+                floorDegrees = state.range.minElevationDegrees,
+                backgroundLuminance = luminance.value.behind(elevationBounds, frame),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .safeDrawingPadding()
+                    .padding(end = 10.dp)
+                    .onGloballyPositioned { elevationBounds = it.boundsInRoot() },
             )
         }
 
@@ -133,10 +161,23 @@ fun SkyScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (status.showsChrome()) {
+                HeadingTape(
+                    azimuthDegrees = state.pointingAzimuthDegrees,
+                    backgroundLuminance = luminance.value.behind(tapeBounds, frame),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .onGloballyPositioned { tapeBounds = it.boundsInRoot() },
+                )
                 CompassWarning(state.orientationAccuracy)
             }
             Spacer(Modifier.weight(1f))
-            BottomChrome(state = state, onTapAircraft = onTapAircraft, onSelectRange = onSelectRange)
+            BottomChrome(
+                state = state,
+                onTapAircraft = onTapAircraft,
+                onSelectRange = onSelectRange,
+                positionModifier = Modifier.onGloballyPositioned { positionBounds = it.boundsInRoot() },
+                positionLuminance = luminance.value.behind(positionBounds, frame),
+            )
         }
 
         // States where aiming the phone achieves nothing until the user acts.
@@ -153,6 +194,17 @@ fun SkyScreen(
             InconsistentStateSheet()
         }
     }
+}
+
+/**
+ * How bright the camera image is behind [bounds], or null when that is not over
+ * the image at all — the letterbox is black — or nothing has been measured yet.
+ */
+private fun LuminanceGrid?.behind(bounds: Rect?, frame: Rect): Float? {
+    if (this == null || bounds == null || frame.width <= 0f || frame.height <= 0f) return null
+    val centre = bounds.center
+    if (!frame.contains(centre)) return null
+    return at((centre.x - frame.left) / frame.width, (centre.y - frame.top) / frame.height)
 }
 
 /** Whether this status leaves the live image visible and worth annotating. */
@@ -174,6 +226,8 @@ private fun BottomChrome(
     state: SkyState,
     onTapAircraft: (IcaoHex) -> Unit,
     onSelectRange: (ViewRange) -> Unit,
+    positionModifier: Modifier = Modifier,
+    positionLuminance: Float? = null,
 ) {
     val status = state.status
     val pinned = state.pinned?.let { hex -> state.inCone.firstOrNull { it.candidate.hex == hex } }
@@ -237,5 +291,8 @@ private fun BottomChrome(
             attribution = state.attribution,
             positionsAgeMillis = state.positionsAgeMillis,
         )
+        if (status.showsChrome()) {
+            PositionLine(state.observerFix, modifier = positionModifier, backgroundLuminance = positionLuminance)
+        }
     }
 }

@@ -1,6 +1,7 @@
 package systems.montara.flightpointer.ui
 
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -30,6 +31,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import systems.montara.flightpointer.R
+import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 
 /**
@@ -51,6 +53,15 @@ import kotlin.coroutines.resume
  * is published into [displayedAspectRatio] (width / height, as displayed) rather
  * than assumed.
  *
+ * **A second, tiny stream is read for brightness.** The marks drawn over each
+ * aircraft pick their colours from how bright the image is behind them, so an
+ * [ImageAnalysis] use case feeds a coarse [LuminanceGrid] into [luminance] a
+ * few times a second. It uses CameraX's default analysis resolution, which is
+ * 4:3 like the default preview, so both streams see the same frame and
+ * normalised coordinates mean the same place in each. If the analysis stream
+ * cannot be bound alongside the preview the app carries on without it, and the
+ * marks fall back to their dark-background colours.
+ *
  * Lifecycle is [ProcessCameraProvider.bindToLifecycle]'s job: it stops the
  * camera when the owner stops and restarts it on resume. All this adds is
  * unbinding when the composable leaves, so a screen change does not leave the
@@ -63,6 +74,7 @@ import kotlin.coroutines.resume
 internal fun CameraLayer(
     displayedAspectRatio: MutableState<Float?>,
     modifier: Modifier = Modifier,
+    luminance: MutableState<LuminanceGrid?>? = null,
 ) {
     val description = stringResource(R.string.cd_camera_preview)
 
@@ -108,14 +120,20 @@ internal fun CameraLayer(
             val preview = Preview.Builder().build()
             preview.surfaceProvider = previewView.surfaceProvider
 
-            val camera = provider?.let {
+            val analysis = luminance?.let { target -> brightnessAnalysis(context, target) }
+
+            val camera = provider?.let { cameras ->
                 runCatching {
-                    it.unbindAll()
-                    it.bindToLifecycle(
-                        lifecycleOwner,
-                        CameraSelector.DEFAULT_BACK_CAMERA,
-                        preview,
-                    )
+                    cameras.unbindAll()
+                    if (analysis != null) {
+                        cameras.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                    } else {
+                        cameras.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+                    }
+                }.recoverCatching {
+                    // Never trade the camera image for a colour refinement.
+                    cameras.unbindAll()
+                    cameras.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
                 }.getOrNull()
             }
 
@@ -151,6 +169,52 @@ internal fun CameraLayer(
         }
     }
 }
+
+/**
+ * A luma-only analysis stream that publishes a smoothed [LuminanceGrid] into
+ * [target] at most every [BRIGHTNESS_INTERVAL_MS]. Every frame is closed,
+ * sampled or not: an unclosed frame stalls the stream for good.
+ */
+private fun brightnessAnalysis(
+    context: android.content.Context,
+    target: MutableState<LuminanceGrid?>,
+): ImageAnalysis {
+    val analysis = ImageAnalysis.Builder()
+        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+        .build()
+    val main = ContextCompat.getMainExecutor(context)
+    var lastAt = 0L
+    analysis.setAnalyzer(ANALYSIS_EXECUTOR) { image ->
+        image.use {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastAt < BRIGHTNESS_INTERVAL_MS) return@use
+            lastAt = now
+            val plane = it.planes.firstOrNull() ?: return@use
+            val grid = LuminanceGrid.fromLuma(
+                luma = plane.buffer,
+                width = it.width,
+                height = it.height,
+                rowStride = plane.rowStride,
+                pixelStride = plane.pixelStride,
+                rotationDegrees = it.imageInfo.rotationDegrees,
+            )
+            // Compose state is written on the main thread, where it is read.
+            main.execute { target.value = grid.smoothedWith(target.value) }
+        }
+    }
+    return analysis
+}
+
+/**
+ * One background thread for brightness sampling, for the life of the process.
+ * Frames are small and the work is a few thousand byte reads, so a single thread
+ * with only the latest frame queued never falls behind. Never shut down: a use
+ * case still bound to a shut-down executor throws on the camera's own thread.
+ */
+private val ANALYSIS_EXECUTOR by lazy { Executors.newSingleThreadExecutor() }
+
+/** Four times a second: faster than a phone swings from sky to rooftop, slower than it matters. */
+private const val BRIGHTNESS_INTERVAL_MS: Long = 250L
 
 /** The process-wide camera provider, or null if this device will not give us one. */
 private suspend fun cameraProvider(context: android.content.Context): ProcessCameraProvider? =

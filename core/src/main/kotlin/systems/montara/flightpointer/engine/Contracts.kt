@@ -175,6 +175,13 @@ data class SkyState(
      * "nothing within range" leaves the user wondering what the range is.
      */
     val range: ViewRange = ViewRange.DEFAULT,
+    /**
+     * How far above the horizon the rear camera looks, in degrees: 0 level, 90
+     * straight up. Null until the first orientation reading.
+     */
+    val pointingElevationDegrees: Double? = null,
+    /** Where the user is standing, once there is a fix: for the position readout. */
+    val observerFix: ObserverFix? = null,
 )
 
 /**

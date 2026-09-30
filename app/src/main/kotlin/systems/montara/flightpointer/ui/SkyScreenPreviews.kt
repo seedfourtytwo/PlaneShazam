@@ -3,6 +3,7 @@ package systems.montara.flightpointer.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import systems.montara.flightpointer.engine.Attribution
+import systems.montara.flightpointer.engine.ObserverFix
 import systems.montara.flightpointer.engine.ProjectedCandidate
 import systems.montara.flightpointer.engine.SkyState
 import systems.montara.flightpointer.engine.SkyStatus
@@ -46,6 +47,9 @@ private fun PreviewSingleAircraft() {
             orientationAccuracy = OrientationAccuracy.HIGH,
             attribution = ADSB_FI,
             positionsAgeMillis = 2_400L,
+            pointingAzimuthDegrees = 47.0,
+            pointingElevationDegrees = 38.0,
+            observerFix = PREVIEW_FIX,
         ),
     )
 }
@@ -463,6 +467,15 @@ private val PREVIEW_ROUTES: Map<String, Route> = mapOf(
         destinationIata = "JFK",
         destinationName = "New York",
     ),
+)
+
+/** Where the previews stand: central London, a street-level fix. */
+private val PREVIEW_FIX = ObserverFix(
+    latitude = 51.50135,
+    longitude = -0.12459,
+    altitudeMeters = 34.0,
+    horizontalAccuracyMeters = 4.2,
+    ageMillis = 800L,
 )
 
 private fun projected(

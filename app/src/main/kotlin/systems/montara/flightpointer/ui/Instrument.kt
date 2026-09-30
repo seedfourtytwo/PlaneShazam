@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
@@ -205,3 +206,36 @@ internal fun InstrumentButton(
         )
     }
 }
+
+/**
+ * The two colours a mark over the live image is drawn in: the line itself, and
+ * the liner under it that keeps it separate from whatever is behind.
+ */
+internal data class MarkColours(val line: Color, val liner: Color)
+
+/**
+ * Colours for a mark of [tint] drawn over a patch of image this bright (0 black,
+ * 1 white; null when the camera has not said).
+ *
+ * Over dark sky, night or ground, the bright instrument colour on a dark liner,
+ * as everywhere else. Over bright sky and cloud the same hue turned deep, on a
+ * light liner: a pale cyan outline on a pale blue sky is exactly the case that
+ * vanishes. The hue is kept so amber still means pinned and cyan still means
+ * not, whichever way round the contrast has to go.
+ */
+internal fun markColours(tint: Color, backgroundLuminance: Float?): MarkColours =
+    if (backgroundLuminance != null && backgroundLuminance > BRIGHT_BACKGROUND) {
+        MarkColours(line = lerp(tint, Instrument.Ink, DEEPEN), liner = Color.White.copy(alpha = 0.7f))
+    } else {
+        MarkColours(line = tint, liner = Instrument.Ink.copy(alpha = 0.6f))
+    }
+
+/**
+ * Above this the image counts as bright. Luma, not perceived lightness: a clear
+ * blue sky sits around 0.6 to 0.8 on a phone's auto exposure, cloud higher,
+ * dusk and anything below the horizon well under it.
+ */
+internal const val BRIGHT_BACKGROUND: Float = 0.55f
+
+/** How far towards the panel colour a tint is taken for a bright background. */
+private const val DEEPEN: Float = 0.68f

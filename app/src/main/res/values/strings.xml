@@ -147,4 +147,16 @@
     <!-- The range switcher: how far out to look. -->
     <string name="range_label">Range</string>
     <string name="cd_range_option">Look out to %1$s</string>
+
+    <!-- The instrument overlay: which way and how high the camera looks, and where the user stands. -->
+    <string name="hud_lat_north">%1$s° N</string>
+    <string name="hud_lat_south">%1$s° S</string>
+    <string name="hud_lon_east">%1$s° E</string>
+    <string name="hud_lon_west">%1$s° W</string>
+    <string name="hud_accuracy">±%1$s m</string>
+    <string name="hud_altitude">Alt %1$s</string>
+    <string name="hud_elevation">Elev</string>
+    <string name="cd_heading_tape">Camera facing %1$s, %2$s</string>
+    <string name="cd_elevation_scale">Camera %1$s above the horizon</string>
+    <string name="cd_position">You are at %1$s</string>
 </resources>

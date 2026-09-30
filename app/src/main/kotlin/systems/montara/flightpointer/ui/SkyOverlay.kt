@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
@@ -72,6 +75,7 @@ internal fun SkyOverlay(
     onTapAircraft: (IcaoHex) -> Unit,
     frame: Rect,
     modifier: Modifier = Modifier,
+    luminance: LuminanceGrid? = null,
 ) {
     val motion = rememberSkyMotion()
     val keys = remember(inCone) { inCone.map { it.key }.toSet() }
@@ -93,7 +97,14 @@ internal fun SkyOverlay(
                 return@forEachIndexed
             }
 
-            AircraftMarker(position, isDetailed, isPinned, projected, onTap)
+            AircraftMarker(
+                position = position,
+                emphasised = isDetailed,
+                pinned = isPinned,
+                projected = projected,
+                onTap = onTap,
+                backgroundLuminance = luminance?.at(projected.x.toFloat(), projected.y.toFloat()),
+            )
 
             // The full readout floats beside its marker only while nothing is
             // pinned. Once something is pinned the detail moves to a card fixed
@@ -143,12 +154,15 @@ internal val Candidate.hex: IcaoHex get() = traffic.aircraft.hex
  * which is what makes "nearest to the centre" a predictable rule to use.
  */
 @Composable
-internal fun Reticle(frame: Rect) {
+internal fun Reticle(frame: Rect, backgroundLuminance: Float? = null) {
+    val colours = markColours(Instrument.Phosphor, backgroundLuminance)
+    val line by animateColorAsState(colours.line, tween(COLOUR_FADE_MS), label = "reticle")
+    val liner by animateColorAsState(colours.liner, tween(COLOUR_FADE_MS), label = "reticleLiner")
     Canvas(Modifier.fillMaxSize()) {
         val centre = frame.center
         val arm = 11.dp.toPx()
         val gap = 5.dp.toPx()
-        val colour = Instrument.Phosphor.copy(alpha = 0.55f)
+        val colour = line.copy(alpha = 0.7f)
         listOf(
             Offset(-1f, 0f),
             Offset(1f, 0f),
@@ -157,11 +171,10 @@ internal fun Reticle(frame: Rect) {
         ).forEach { direction ->
             val start = centre + direction * gap
             val end = centre + direction * (gap + arm)
-            // Dark liner under every arm. A thin cyan line alone vanishes against
-            // a white sky, which is the one background this app is guaranteed to
-            // be pointed at.
+            // A liner under every arm, dark over sky and light over night (see
+            // markColours). A thin line alone vanishes against one or the other.
             drawLine(
-                color = Instrument.Ink.copy(alpha = 0.5f),
+                color = liner,
                 start = start,
                 end = end,
                 strokeWidth = 3.dp.toPx(),
@@ -198,12 +211,17 @@ private fun AircraftMarker(
     pinned: Boolean,
     projected: ProjectedCandidate,
     onTap: () -> Unit,
+    backgroundLuminance: Float? = null,
 ) {
     val candidate = projected.candidate
     val heading = projected.screenHeadingDegrees
     val resources = LocalResources.current
     val interactions = remember { MutableInteractionSource() }
-    val tint = markerTint(emphasised, pinned)
+    // Eased rather than switched, so crossing from cloud to roofline is a fade
+    // and not a flash.
+    val colours = markColours(markerTint(emphasised, pinned), backgroundLuminance)
+    val tint by animateColorAsState(colours.line, tween(COLOUR_FADE_MS), label = "mark")
+    val liner by animateColorAsState(colours.liner, tween(COLOUR_FADE_MS), label = "liner")
     val description = stringResource(
         R.string.cd_aircraft_bubble,
         Readouts.title(candidate),
@@ -228,13 +246,15 @@ private fun AircraftMarker(
                     shape = projected.shape,
                     headingDegrees = heading.toFloat(),
                     tint = tint,
+                    liner = liner,
                     radius = radius * SILHOUETTE_SCALE,
                 )
             }
-            // A dark under-ring first: over bright cloud a thin cyan circle
-            // disappears, and this is the one mark that must never be lost.
+            // An under-ring first, contrasting with what is behind: a thin line
+            // alone disappears into cloud or night, and this is the one mark that
+            // must never be lost.
             drawCircle(
-                color = Instrument.Ink.copy(alpha = 0.6f),
+                color = liner,
                 radius = radius,
                 style = Stroke(width = 3.5.dp.toPx()),
             )
@@ -603,6 +623,7 @@ internal fun fittedFrame(size: IntSize, aspectRatio: Float?): Rect {
 private const val DEGREES_PER_RADIAN: Double = 180.0 / Math.PI
 private val TARGET_SIZE: Dp = 48.dp
 private val RING_SIZE: Dp = 22.dp
+private const val COLOUR_FADE_MS: Int = 350
 private val SILHOUETTE_RING_SIZE: Dp = 42.dp
 
 /** The outline's half-length as a fraction of the ring's radius, leaving a margin. */

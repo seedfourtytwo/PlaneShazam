@@ -435,6 +435,25 @@ class SkyEngineTest {
         assertEquals(AircraftShape.HELICOPTER, rig.state.inCone.first { it.candidate.traffic.aircraft.hex.value == "e45702" }.shape)
     }
 
+    // --- instruments -------------------------------------------------------
+
+    @Test
+    fun `the state carries where the user stands and how high the camera looks`(): Unit = runTest {
+        val rig = rig()
+        frame(rig, pointingAt(120.0, 30.0))
+
+        assertEquals(OBSERVER_FIX, rig.state.observerFix)
+        assertEquals(30.0, assertNotNull(rig.state.pointingElevationDegrees), 1e-6)
+        assertEquals(120.0, assertNotNull(rig.state.pointingAzimuthDegrees), 1e-6)
+    }
+
+    @Test
+    fun `no fix, no position`(): Unit = runTest {
+        val rig = rig(location = LocationReading.WaitingForFix)
+        frame(rig)
+        assertNull(rig.state.observerFix)
+    }
+
     // --- range -------------------------------------------------------------
 
     @Test

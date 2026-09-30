@@ -147,4 +147,15 @@
 
     <string name="range_label">Portée</string>
     <string name="cd_range_option">Regarder jusqu\'à %1$s</string>
+
+    <string name="hud_lat_north">%1$s° N</string>
+    <string name="hud_lat_south">%1$s° S</string>
+    <string name="hud_lon_east">%1$s° E</string>
+    <string name="hud_lon_west">%1$s° O</string>
+    <string name="hud_accuracy">±%1$s m</string>
+    <string name="hud_altitude">Alt. %1$s</string>
+    <string name="hud_elevation">Élév.</string>
+    <string name="cd_heading_tape">Caméra orientée %1$s, %2$s</string>
+    <string name="cd_elevation_scale">Caméra à %1$s au-dessus de l\'horizon</string>
+    <string name="cd_position">Vous êtes à %1$s</string>
 </resources>

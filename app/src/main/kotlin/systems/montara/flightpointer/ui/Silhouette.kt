@@ -31,6 +31,7 @@ internal fun DrawScope.drawSilhouette(
     shape: AircraftShape,
     headingDegrees: Float,
     tint: Color,
+    liner: Color = Instrument.Ink.copy(alpha = 0.55f),
     centre: Offset = this.center,
     radius: Float = size.minDimension / 2f,
 ) {
@@ -46,9 +47,10 @@ internal fun DrawScope.drawSilhouette(
                 },
             )
         }
-        // The same dark liner under the line as the ring gets: a thin cyan
-        // outline alone is lost against white cloud.
-        drawPath(scaled, Instrument.Ink.copy(alpha = 0.55f), style = outlineStroke(3.dp.toPx()))
+        // A liner under the line, as the ring gets: dark over bright sky and
+        // light over dark (see markColours), because a thin line alone is lost
+        // against one or the other.
+        drawPath(scaled, liner, style = outlineStroke(3.dp.toPx()))
         drawPath(scaled, tint, style = outlineStroke(1.4.dp.toPx()))
     }
 }
