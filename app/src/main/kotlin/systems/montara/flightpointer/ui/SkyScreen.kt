@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import systems.montara.flightpointer.R
 import systems.montara.flightpointer.engine.SkyState
 import systems.montara.flightpointer.engine.SkyStatus
+import systems.montara.flightpointer.geo.ViewRange
 import systems.montara.flightpointer.model.IcaoHex
 
 /**
@@ -43,6 +44,8 @@ import systems.montara.flightpointer.model.IcaoHex
  *   the same tap means both "pin" and "unpin" as far as the UI is concerned.
  * @param onRequestPermissions the single action on the permission screens. This
  *   layer never asks the system itself.
+ * @param onSelectRange a tap on the range switcher. Like pinning, the range is
+ *   the engine's to hold; [SkyState.range] is what this screen shows as chosen.
  */
 @Composable
 fun SkyScreen(
@@ -52,6 +55,7 @@ fun SkyScreen(
     modifier: Modifier = Modifier,
     onPreviewAspectRatio: (Float?) -> Unit = {},
     cameraPermissionGranted: Boolean = false,
+    onSelectRange: (ViewRange) -> Unit = {},
 ) {
     val state by states.collectAsStateWithLifecycle()
     SkyScreen(
@@ -60,6 +64,7 @@ fun SkyScreen(
         onRequestPermissions = onRequestPermissions,
         onPreviewAspectRatio = onPreviewAspectRatio,
         cameraPermissionGranted = cameraPermissionGranted,
+        onSelectRange = onSelectRange,
         modifier = modifier,
     )
 }
@@ -73,6 +78,7 @@ fun SkyScreen(
     modifier: Modifier = Modifier,
     onPreviewAspectRatio: (Float?) -> Unit = {},
     cameraPermissionGranted: Boolean = true,
+    onSelectRange: (ViewRange) -> Unit = {},
 ) {
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     val previewAspectRatio = remember { mutableStateOf<Float?>(null) }
@@ -130,7 +136,7 @@ fun SkyScreen(
                 CompassWarning(state.orientationAccuracy)
             }
             Spacer(Modifier.weight(1f))
-            BottomChrome(state = state, onTapAircraft = onTapAircraft)
+            BottomChrome(state = state, onTapAircraft = onTapAircraft, onSelectRange = onSelectRange)
         }
 
         // States where aiming the phone achieves nothing until the user acts.
@@ -159,12 +165,16 @@ private fun SkyStatus.showsChrome(): Boolean = when (this) {
 
 /**
  * The bottom stack: the pinned readout, what else is in the cone, the
- * working-but-waiting states, how old the positions are, and the data credit —
- * which stays put in every state, because crediting the feed is a condition of
- * using it.
+ * working-but-waiting states, the range, how old the positions are, and the data
+ * credit — which stays put in every state, because crediting the feed is a
+ * condition of using it.
  */
 @Composable
-private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
+private fun BottomChrome(
+    state: SkyState,
+    onTapAircraft: (IcaoHex) -> Unit,
+    onSelectRange: (ViewRange) -> Unit,
+) {
     val status = state.status
     val pinned = state.pinned?.let { hex -> state.inCone.firstOrNull { it.candidate.hex == hex } }
     Column(
@@ -198,6 +208,7 @@ private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
                     pinned = state.pinned,
                     pointingAzimuthDegrees = state.pointingAzimuthDegrees,
                     onTapAircraft = onTapAircraft,
+                    range = state.range,
                 )
 
                 SkyStatus.WaitingForFix -> StatusStrip(
@@ -215,6 +226,11 @@ private fun BottomChrome(state: SkyState, onTapAircraft: (IcaoHex) -> Unit) {
                 )
 
                 else -> Unit
+            }
+            // Only once there is a sky to look further into: before a fix, a
+            // range is a setting with nothing to act on.
+            if (status == SkyStatus.Tracking || status is SkyStatus.NothingInView || status == SkyStatus.RateLimited) {
+                RangeSwitcher(selected = state.range, onSelect = onSelectRange)
             }
         }
         FeedFooter(

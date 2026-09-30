@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import systems.montara.flightpointer.geo.CameraProjection
+import systems.montara.flightpointer.geo.ViewRange
 import systems.montara.flightpointer.geo.Visibility
 import systems.montara.flightpointer.model.IcaoHex
 import systems.montara.flightpointer.model.OrientationAccuracy
@@ -404,6 +405,45 @@ class SkyEngineTest {
         runCurrent()
 
         assertEquals(1, rig.traffic.queries.size)
+    }
+
+    // --- range -------------------------------------------------------------
+
+    @Test
+    fun `the state says which range it looked at`(): Unit = runTest {
+        val rig = rig()
+        frame(rig)
+        assertEquals(ViewRange.DEFAULT, rig.state.range)
+
+        rig.engine.setRange(ViewRange.FAR)
+        frame(rig)
+        assertEquals(ViewRange.FAR, rig.state.range)
+    }
+
+    @Test
+    fun `widening the range re-polls at once with the wider radius`(): Unit = runTest {
+        val rig = rig()
+        assertEquals(1, rig.traffic.queries.size)
+
+        advanceTimeBy(1.seconds)
+        rig.engine.setRange(ViewRange.WIDE)
+        runCurrent()
+
+        assertEquals(2, rig.traffic.queries.size, "waited out the poll interval")
+        assertEquals(1_000L, rig.traffic.queries[1].atMillis)
+        assertEquals(ViewRange.WIDE.queryRadiusMeters, rig.traffic.queries[1].radiusMeters, 1e-9)
+    }
+
+    @Test
+    fun `an aircraft beyond the default range appears once the range is widened`(): Unit = runTest {
+        val far = trafficAt("fa0060", bearingDegrees = 90.0, groundKm = 60.0, altitudeMeters = 11_000.0)
+        val rig = rig(result = feedSuccess(listOf(far)))
+        frame(rig)
+        assertEquals(SkyStatus.NothingInView(0, null), rig.state.status)
+
+        rig.engine.setRange(ViewRange.WIDE)
+        frame(rig)
+        assertEquals(listOf(IcaoHex("fa0060")), rig.state.nearby.map { it.traffic.aircraft.hex })
     }
 
     @Test

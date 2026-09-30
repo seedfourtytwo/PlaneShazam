@@ -68,7 +68,10 @@
 
     <!-- Rien en vue -->
     <string name="nothing_title">Ciel dégagé, ici</string>
-    <string name="nothing_body_empty">Tout fonctionne : il n\'y a simplement aucun avion à portée pour l\'instant.</string>
+    <string name="nothing_body_empty_visible">Tout fonctionne : rien d\'assez gros pour être aperçu dans un rayon de %1$s pour l\'instant.</string>
+    <string name="nothing_body_empty_any">Tout fonctionne : aucun avion dans un rayon de %1$s pour l\'instant.</string>
+    <string name="nothing_widen_hint">Élargissez la portée pour voir plus loin.</string>
+    <string name="joined_sentences">%1$s %2$s</string>
     <string name="nothing_nearest">Le plus proche est au %1$s</string>
     <string name="nothing_bearing">azimut %1$s</string>
     <string name="nothing_nearest_turn">Le plus proche : %1$s</string>
@@ -108,9 +111,9 @@
         <item quantity="many">%1$d d\'autres dans le cône — touchez-en un pour l\'épingler</item>
     </plurals>
     <plurals name="nearby_count">
-        <item quantity="one">%1$d avion à proximité</item>
-        <item quantity="other">%1$d avions à proximité</item>
-        <item quantity="many">%1$d d\'avions à proximité</item>
+        <item quantity="one">%1$d avion dans un rayon de %2$s</item>
+        <item quantity="other">%1$d avions dans un rayon de %2$s</item>
+        <item quantity="many">%1$d d\'avions dans un rayon de %2$s</item>
     </plurals>
 
     <!-- Ne devrait pas arriver -->
@@ -141,4 +144,7 @@
     <string name="nothing_pinned_turn">%1$s : %2$s</string>
     <string name="nothing_pinned_compass">%1$s est vers le %2$s</string>
     <string name="cd_relative_arrow_pinned">Appareil sélectionné %1$s : %2$s</string>
+
+    <string name="range_label">Portée</string>
+    <string name="cd_range_option">Regarder jusqu\'à %1$s</string>
 </resources>

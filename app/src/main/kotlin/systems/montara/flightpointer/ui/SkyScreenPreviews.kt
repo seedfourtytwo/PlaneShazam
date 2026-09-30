@@ -6,6 +6,7 @@ import systems.montara.flightpointer.engine.Attribution
 import systems.montara.flightpointer.engine.ProjectedCandidate
 import systems.montara.flightpointer.engine.SkyState
 import systems.montara.flightpointer.engine.SkyStatus
+import systems.montara.flightpointer.geo.ViewRange
 import systems.montara.flightpointer.model.Aircraft
 import systems.montara.flightpointer.model.Callsign
 import systems.montara.flightpointer.model.Candidate
@@ -301,6 +302,21 @@ private fun PreviewNothingNearby() {
             orientationAccuracy = OrientationAccuracy.MEDIUM,
             attribution = ADSB_FI,
             positionsAgeMillis = 2_400L,
+        ),
+    )
+}
+
+/** Empty even at the widest range: says how far it looked, and stops offering to look further. */
+@Preview(name = "Nothing in view · widest range", device = PIXEL_9, showBackground = true)
+@Composable
+private fun PreviewNothingAtFarRange() {
+    PreviewScreen(
+        SkyState(
+            status = SkyStatus.NothingInView(nearbyCount = 0, nearestBearingDegrees = null),
+            orientationAccuracy = OrientationAccuracy.HIGH,
+            attribution = ADSB_FI,
+            positionsAgeMillis = 2_400L,
+            range = ViewRange.FAR,
         ),
     )
 }

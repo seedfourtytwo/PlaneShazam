@@ -28,6 +28,7 @@ import systems.montara.flightpointer.engine.ObserverFix
 import systems.montara.flightpointer.engine.OrientationProvider
 import systems.montara.flightpointer.engine.OrientationReading
 import systems.montara.flightpointer.engine.SkyEngine
+import systems.montara.flightpointer.geo.ViewRange
 import systems.montara.flightpointer.net.AdsbTrafficSource
 import systems.montara.flightpointer.ui.SkyScreen
 
@@ -79,6 +80,7 @@ class MainActivity : ComponentActivity() {
                 previewAspectRatio = { previewAspectRatio.value },
             ),
             scope = lifecycleScope,
+            initialRange = savedRange(),
         )
     }
 
@@ -127,6 +129,7 @@ class MainActivity : ComponentActivity() {
                 onRequestPermissions = ::requestMissingPermissions,
                 onPreviewAspectRatio = { ratio -> previewAspectRatio.value = ratio?.toDouble() },
                 cameraPermissionGranted = cameraPermitted,
+                onSelectRange = ::selectRange,
             )
         }
 
@@ -179,6 +182,20 @@ class MainActivity : ComponentActivity() {
         permissionLauncher.launch(missing.toTypedArray())
     }
 
+    /**
+     * The range survives a restart. Someone who lives under a quiet sky and
+     * always wants the wider view should not have to ask for it every time.
+     */
+    private fun savedRange(): ViewRange {
+        val name = getPreferences(MODE_PRIVATE).getString(PREF_RANGE, null)
+        return ViewRange.entries.firstOrNull { it.name == name } ?: ViewRange.DEFAULT
+    }
+
+    private fun selectRange(range: ViewRange) {
+        engine.setRange(range)
+        getPreferences(MODE_PRIVATE).edit().putString(PREF_RANGE, range.name).apply()
+    }
+
     /** Restarts the readings whenever the granted permissions might have changed. */
     private inner class RestartedOnPermissionChange(
         private val delegate: LocationProvider,
@@ -213,6 +230,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val PREF_RANGE = "view_range"
+
         val REQUIRED_PERMISSIONS = listOf(
             Manifest.permission.CAMERA,
             Manifest.permission.ACCESS_FINE_LOCATION,

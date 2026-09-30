@@ -69,7 +69,11 @@
 
     <!-- Nothing in view: the state that makes the app usable. -->
     <string name="nothing_title">Clear sky, right here</string>
-    <string name="nothing_body_empty">Everything is working — there is simply no aircraft within range at the moment.</string>
+    <!-- %1$s is the range, e.g. "40 km". The default range only counts what is big enough to see. -->
+    <string name="nothing_body_empty_visible">Everything is working — nothing big enough to spot within %1$s right now.</string>
+    <string name="nothing_body_empty_any">Everything is working — no aircraft at all within %1$s right now.</string>
+    <string name="nothing_widen_hint">Widen the range to look further.</string>
+    <string name="joined_sentences">%1$s %2$s</string>
     <string name="nothing_nearest">Nearest is to the %1$s</string>
     <string name="nothing_bearing">bearing %1$s</string>
     <string name="nothing_nearest_turn">Nearest: %1$s</string>
@@ -107,8 +111,8 @@
         <item quantity="other">%1$d others in the cone — tap one to pin it</item>
     </plurals>
     <plurals name="nearby_count">
-        <item quantity="one">%1$d aircraft nearby</item>
-        <item quantity="other">%1$d aircraft nearby</item>
+        <item quantity="one">%1$d aircraft within %2$s</item>
+        <item quantity="other">%1$d aircraft within %2$s</item>
     </plurals>
 
     <!-- Should not happen: Tracking with nothing to draw. Fail loudly rather than blankly. -->
@@ -139,4 +143,8 @@
     <string name="nothing_pinned_turn">%1$s: %2$s</string>
     <string name="nothing_pinned_compass">%1$s is to the %2$s</string>
     <string name="cd_relative_arrow_pinned">Selected aircraft %1$s: %2$s</string>
+
+    <!-- The range switcher: how far out to look. -->
+    <string name="range_label">Range</string>
+    <string name="cd_range_option">Look out to %1$s</string>
 </resources>

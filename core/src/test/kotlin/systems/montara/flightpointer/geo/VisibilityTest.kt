@@ -215,6 +215,68 @@ class VisibilityTest {
         assertEquals(emptyList(), Visibility.candidates(listOf(far), pointedAtIt, 0.0))
     }
 
+    // --- wider ranges ------------------------------------------------------
+
+    @Test
+    fun `every range queries further than it shows, by more than the re-poll distance`() {
+        for (range in ViewRange.entries) {
+            assertTrue(
+                range.queryRadiusMeters - range.maxSlantRangeMeters > 5_000.0,
+                "$range leaves no slack for the observer moving between polls",
+            )
+        }
+    }
+
+    @Test
+    fun `the default range is the visibility rule the app has always used`() {
+        assertEquals(ViewRange.VISIBLE, ViewRange.DEFAULT)
+        assertEquals(Visibility.MAX_SLANT_RANGE_METERS, ViewRange.VISIBLE.maxSlantRangeMeters)
+        assertEquals(Visibility.MIN_ELEVATION_DEGREES, ViewRange.VISIBLE.minElevationDegrees)
+        assertTrue(ViewRange.VISIBLE.requireVisibleSize)
+        assertEquals(Units.nauticalMilesToMeters(Visibility.QUERY_RADIUS_NM), ViewRange.VISIBLE.queryRadiusMeters)
+    }
+
+    @Test
+    fun `a wider range shows the field test Citation, because it is no longer asking about eyesight`() {
+        val citation = aircraft("C525")
+        val sky = SkyPosition(azimuthDegrees = 0.0, elevationDegrees = 17.0, slantRangeMeters = 33_000.0)
+        assertFalse(Visibility.isWorthShowing(citation, sky, ViewRange.VISIBLE))
+        assertTrue(Visibility.isWorthShowing(citation, sky, ViewRange.WIDE))
+    }
+
+    @Test
+    fun `each range has its own backstop`() {
+        val a320 = aircraft("A320")
+        assertFalse(Visibility.isWorthShowing(a320, SkyPosition(0.0, 5.0, 70_000.0), ViewRange.VISIBLE))
+        assertTrue(Visibility.isWorthShowing(a320, SkyPosition(0.0, 5.0, 70_000.0), ViewRange.WIDE))
+        assertFalse(Visibility.isWorthShowing(a320, SkyPosition(0.0, 5.0, 80_001.0), ViewRange.WIDE))
+        assertTrue(Visibility.isWorthShowing(a320, SkyPosition(0.0, 5.0, 80_001.0), ViewRange.FAR))
+        assertFalse(Visibility.isWorthShowing(a320, SkyPosition(0.0, 5.0, 150_001.0), ViewRange.FAR))
+    }
+
+    @Test
+    fun `an airliner cruising at the edge of each wider range clears that range's horizon`() {
+        // Otherwise the range would be a number on a button and nothing more:
+        // curvature sinks a distant aircraft towards the horizon faster than the
+        // distance alone suggests.
+        for (range in listOf(ViewRange.WIDE, ViewRange.FAR)) {
+            val groundMeters = range.maxSlantRangeMeters * 0.95
+            val cruiser = trafficOf(fixAt(0.0, groundMeters, 11_000.0, groundSpeedMps = 0.0), typeCode = "A320")
+            val sky = SkyGeometry.project(cruiser, observerAt(), 0.0)
+            assertTrue(sky.slantRangeMeters <= range.maxSlantRangeMeters, "$range: got ${sky.slantRangeMeters}")
+            assertTrue(Visibility.isWorthShowing(cruiser.aircraft, sky, range), "$range: ${sky.elevationDegrees}°")
+        }
+    }
+
+    @Test
+    fun `candidates honours the range it is given`() {
+        val far = trafficOf(fixAt(0.0, 60_000.0, 11_000.0, groundSpeedMps = 0.0), typeCode = "A320")
+        val sky = SkyGeometry.project(far, observerAt(), 0.0)
+        val aimed = observerAt(azimuthDegrees = sky.azimuthDegrees, elevationDegrees = sky.elevationDegrees)
+        assertEquals(emptyList(), Visibility.candidates(listOf(far), aimed, 0.0))
+        assertEquals(1, Visibility.candidates(listOf(far), aimed, 0.0, range = ViewRange.WIDE).size)
+    }
+
     @Test
     fun `traffic outside the pointing cone is dropped`() {
         val behind = overheadish(180.0, "400010")

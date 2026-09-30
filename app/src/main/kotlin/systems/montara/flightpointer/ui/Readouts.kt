@@ -2,6 +2,7 @@ package systems.montara.flightpointer.ui
 
 import android.content.res.Resources
 import systems.montara.flightpointer.R
+import systems.montara.flightpointer.geo.ViewRange
 import systems.montara.flightpointer.model.Aircraft
 import systems.montara.flightpointer.model.Candidate
 import systems.montara.flightpointer.model.Fix
@@ -44,6 +45,9 @@ internal object Readouts {
         }
         return res.getString(R.string.value_km, text)
     }
+
+    /** How far out [range] looks, as a distance: "40 km". */
+    fun rangeLimit(res: Resources, range: ViewRange): String = distance(res, range.maxSlantRangeMeters)
 
     /** Altitude above sea level, to the nearest 50 m. */
     fun altitude(res: Resources, meters: Double): String =

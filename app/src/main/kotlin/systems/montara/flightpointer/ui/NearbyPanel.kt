@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import systems.montara.flightpointer.R
 import systems.montara.flightpointer.engine.SkyState
 import systems.montara.flightpointer.engine.SkyStatus
+import systems.montara.flightpointer.geo.ViewRange
 import systems.montara.flightpointer.model.Candidate
 import systems.montara.flightpointer.model.IcaoHex
 
@@ -60,8 +61,13 @@ internal fun NothingInViewStrip(
     pointingAzimuthDegrees: Double?,
     onTapAircraft: (IcaoHex) -> Unit,
     modifier: Modifier = Modifier,
+    range: ViewRange = ViewRange.DEFAULT,
 ) {
     val resources = LocalResources.current
+    // Every count and every "nothing" carries its radius: "nothing within range"
+    // left the user to guess what the range was, and so whether it was worth
+    // looking further.
+    val reach = Readouts.rangeLimit(resources, range)
 
     // The engine has already sorted `nearby` by how far off-axis each aircraft is,
     // which is exactly "how far you must turn to see it", so the first entry is the
@@ -84,7 +90,7 @@ internal fun NothingInViewStrip(
         null -> if (status.nearbyCount > 0) {
             stringResource(R.string.nothing_no_bearing)
         } else {
-            stringResource(R.string.nothing_body_empty)
+            emptySkyBody(range, reach)
         }
 
         is Direction.Turn -> if (chosen != null && targetLabel != null) {
@@ -124,7 +130,7 @@ internal fun NothingInViewStrip(
     ) {
         StatusStrip(
             title = if (status.nearbyCount > 0) {
-                pluralStringResource(R.plurals.nearby_count, status.nearbyCount, status.nearbyCount)
+                pluralStringResource(R.plurals.nearby_count, status.nearbyCount, status.nearbyCount, reach)
             } else {
                 stringResource(R.string.nothing_title)
             },
@@ -202,6 +208,28 @@ internal fun NothingInViewStrip(
                 }
             }
         }
+    }
+}
+
+/**
+ * What to say when the sky is empty out to [range].
+ *
+ * The default range counts only what is big enough to see, so it says that
+ * rather than claiming nothing is up there at all — and it points at the way to
+ * look further, since that is the obvious next question. The widest range has
+ * nowhere further to point.
+ */
+@Composable
+private fun emptySkyBody(range: ViewRange, reach: String): String {
+    val fact = if (range.requireVisibleSize) {
+        stringResource(R.string.nothing_body_empty_visible, reach)
+    } else {
+        stringResource(R.string.nothing_body_empty_any, reach)
+    }
+    return if (range == ViewRange.entries.last()) {
+        fact
+    } else {
+        stringResource(R.string.joined_sentences, fact, stringResource(R.string.nothing_widen_hint))
     }
 }
 

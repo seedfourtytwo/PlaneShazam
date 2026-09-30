@@ -96,14 +96,24 @@ object Visibility {
      * depends on which airframe it is; [AircraftSize] turns the type code into a
      * length.
      */
-    fun isWorthShowing(aircraft: Aircraft, sky: SkyPosition): Boolean =
-        isWorthShowing(sky, angularSizeArcminutes(AircraftSize.lengthMeters(aircraft), sky.slantRangeMeters))
+    fun isWorthShowing(aircraft: Aircraft, sky: SkyPosition, range: ViewRange = ViewRange.DEFAULT): Boolean =
+        isWorthShowing(
+            sky,
+            angularSizeArcminutes(AircraftSize.lengthMeters(aircraft), sky.slantRangeMeters),
+            range,
+        )
 
-    /** The same rule, for a caller that has already worked out the angular size. */
-    private fun isWorthShowing(sky: SkyPosition, angularSizeArcminutes: Double): Boolean =
-        sky.elevationDegrees >= MIN_ELEVATION_DEGREES &&
-            sky.slantRangeMeters <= MAX_SLANT_RANGE_METERS &&
-            angularSizeArcminutes >= MIN_ANGULAR_SIZE_ARCMINUTES
+    /**
+     * The same rule, for a caller that has already worked out the angular size.
+     *
+     * The thresholds come from [range]; with the default they are the constants
+     * above. A wider range drops the size rule altogether, because it is no
+     * longer answering "could you see it".
+     */
+    private fun isWorthShowing(sky: SkyPosition, angularSizeArcminutes: Double, range: ViewRange): Boolean =
+        sky.elevationDegrees >= range.minElevationDegrees &&
+            sky.slantRangeMeters <= range.maxSlantRangeMeters &&
+            (!range.requireVisibleSize || angularSizeArcminutes >= MIN_ANGULAR_SIZE_ARCMINUTES)
 
     /**
      * Everything in [traffic] that is worth showing and lies within
@@ -116,12 +126,15 @@ object Visibility {
      * The default cone of 12 degrees is a little wider than a typical phone
      * camera's vertical half-FOV, so a plane the user can see at the edge of the
      * preview is still a candidate. Widen it if the compass proves noisy.
+     *
+     * [range] decides how far out, and how low, counts as worth showing.
      */
     fun candidates(
         traffic: List<Traffic>,
         observer: Observer,
         secondsSinceFix: Double,
         coneHalfAngleDegrees: Double = 12.0,
+        range: ViewRange = ViewRange.DEFAULT,
     ): List<Candidate> {
         if (traffic.isEmpty()) return emptyList()
         val pointing = SkyGeometry.pointingVector(observer)
@@ -131,7 +144,7 @@ object Visibility {
             .mapNotNull { (item, sky) ->
                 val arcminutes =
                     angularSizeArcminutes(AircraftSize.lengthMeters(item.aircraft), sky.slantRangeMeters)
-                if (!isWorthShowing(sky, arcminutes)) return@mapNotNull null
+                if (!isWorthShowing(sky, arcminutes, range)) return@mapNotNull null
                 val direction = SkyGeometry.directionVector(sky.azimuthDegrees, sky.elevationDegrees)
                 Candidate(
                     traffic = item,

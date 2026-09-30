@@ -3,6 +3,7 @@ package systems.montara.flightpointer.engine
 import kotlinx.coroutines.flow.Flow
 import systems.montara.flightpointer.geo.CameraProjection
 import systems.montara.flightpointer.geo.Mat3
+import systems.montara.flightpointer.geo.ViewRange
 import systems.montara.flightpointer.model.Candidate
 import systems.montara.flightpointer.model.IcaoHex
 import systems.montara.flightpointer.model.OrientationAccuracy
@@ -158,6 +159,12 @@ data class SkyState(
      * moves as they turn — which is the whole point of the arrow.
      */
     val pointingAzimuthDegrees: Double? = null,
+    /**
+     * How far out this frame looked. An empty sky is only meaningful with its
+     * radius attached: "nothing within 40 km" invites looking further, where
+     * "nothing within range" leaves the user wondering what the range is.
+     */
+    val range: ViewRange = ViewRange.DEFAULT,
 )
 
 /**

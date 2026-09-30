@@ -19,12 +19,12 @@ import systems.montara.flightpointer.geo.Geodesy
 import systems.montara.flightpointer.geo.Mat3
 import systems.montara.flightpointer.geo.SkyGeometry
 import systems.montara.flightpointer.geo.Vec3
+import systems.montara.flightpointer.geo.ViewRange
 import systems.montara.flightpointer.geo.Visibility
 import systems.montara.flightpointer.model.Candidate
 import systems.montara.flightpointer.model.IcaoHex
 import systems.montara.flightpointer.model.Observer
 import systems.montara.flightpointer.model.OrientationAccuracy
-import systems.montara.flightpointer.model.Units
 import systems.montara.flightpointer.net.TrafficResult
 import systems.montara.flightpointer.net.TrafficSource
 import kotlin.math.atan2
@@ -56,6 +56,7 @@ import kotlin.time.Duration.Companion.seconds
  * @param clock any monotonic source of milliseconds. Defaults to [System.nanoTime]
  *   rather than wall-clock time: staleness must not be affected by an NTP step or
  *   a timezone change mid-flight.
+ * @param initialRange how far out to look until [setRange] says otherwise.
  */
 class SkyEngine(
     private val locationProvider: LocationProvider,
@@ -64,8 +65,11 @@ class SkyEngine(
     private val fieldOfViewProvider: FieldOfViewProvider,
     scope: CoroutineScope,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
+    initialRange: ViewRange = ViewRange.DEFAULT,
 ) {
     private val pinnedHex = MutableStateFlow<IcaoHex?>(null)
+
+    private val range = MutableStateFlow(initialRange)
 
     /**
      * What the screen should show. Hot only while collected, and it keeps the
@@ -103,6 +107,18 @@ class SkyEngine(
     }
 
     /**
+     * Look further out, or less far.
+     *
+     * Takes effect on the next frame for everything already in the feed, and
+     * triggers a fresh poll straight away: a wider range needs a wider circle
+     * from the feed, and waiting out the poll interval would leave the user
+     * staring at "nothing within 150 km" computed from a 46 km answer.
+     */
+    fun setRange(value: ViewRange) {
+        range.value = value
+    }
+
+    /**
      * One flow with everything in it, so that a single subscription starts the
      * location collector, the poll loop and the per-frame projection — and
      * cancelling it stops all three.
@@ -118,10 +134,11 @@ class SkyEngine(
             location,
             orientations(),
             feed,
-            pinnedHex,
+            // Paired only because combine takes five flows at most.
+            combine(pinnedHex, range, ::Pair),
             fieldsOfView(),
-        ) { fix, orientation, traffic, pin, fov ->
-            frame(fix, orientation, traffic, pin, fov)
+        ) { fix, orientation, traffic, (pin, reach), fov ->
+            frame(fix, orientation, traffic, pin, reach, fov)
         }.collect { send(it) }
     }
 
@@ -170,7 +187,8 @@ class SkyEngine(
                 continue
             }
 
-            val result = trafficSource.trafficNear(from.latitude, from.longitude, QUERY_RADIUS_METERS)
+            val askedFor = range.value
+            val result = trafficSource.trafficNear(from.latitude, from.longitude, askedFor.queryRadiusMeters)
             val at = clock()
             feed.value = when (result) {
                 is TrafficResult.Success -> FeedState(result, result, at)
@@ -178,9 +196,12 @@ class SkyEngine(
             }
 
             // Wake early if the observer has moved far enough that the circle we
-            // asked about no longer covers the sky they can see.
+            // asked about no longer covers the sky they can see, or has asked to
+            // see a different amount of it.
             withTimeoutOrNull(POLL_INTERVAL) {
-                location.first { it is LocationReading.Available && movedFar(from, it.fix) }
+                combine(location, range, ::Pair).first { (reading, reach) ->
+                    reach != askedFor || (reading is LocationReading.Available && movedFar(from, reading.fix))
+                }
             }
         }
     }
@@ -216,6 +237,7 @@ class SkyEngine(
         orientation: OrientationReading?,
         feed: FeedState,
         pin: IcaoHex?,
+        range: ViewRange,
         fov: CameraProjection.FieldOfView?,
     ): SkyState {
         val accuracy = (orientation as? OrientationReading.Available)?.orientation?.accuracy
@@ -253,6 +275,7 @@ class SkyEngine(
             orientationAccuracy = accuracy,
             attribution = attribution,
             pointingAzimuthDegrees = pointing,
+            range = range,
         )
 
         if (fov == null) return state(SkyStatus.NeedsCameraPermission)
@@ -272,7 +295,7 @@ class SkyEngine(
             // Visibility.MAX_TRACKED therefore caps the two lists together, and
             // because the list is sorted it is the aircraft nearest the centre of
             // the screen that survive the cap.
-            Visibility.candidates(fresh.traffic, observer, feed.secondsSince(now), WHOLE_SKY_DEGREES)
+            Visibility.candidates(fresh.traffic, observer, feed.secondsSince(now), WHOLE_SKY_DEGREES, range)
         }
 
         val pinned = when {
@@ -427,18 +450,16 @@ class SkyEngine(
         /**
          * Re-poll early after moving this far.
          *
-         * [Visibility.QUERY_RADIUS_NM] is about 46 km and aircraft stop being
-         * worth showing beyond 40 km, so the queried circle has roughly 6 km of
-         * slack around what the user can see. Move further than 5 km from where
-         * the last question was asked and that slack is gone — something visible
-         * may never have been in the answer.
+         * Every [ViewRange] asks the feed about a circle roughly 6 km wider than
+         * the furthest it shows (46 km for 40 km by default), so there is about
+         * that much slack around what the user can see. Move further than 5 km
+         * from where the last question was asked and that slack is gone —
+         * something visible may never have been in the answer.
          */
         const val REPOLL_DISTANCE_METERS: Double = 5_000.0
 
         /** How long to wait before asking the camera again for its field of view. */
         val FOV_RETRY_INTERVAL: Duration = 1.seconds
-
-        val QUERY_RADIUS_METERS: Double = Units.nauticalMilesToMeters(Visibility.QUERY_RADIUS_NM)
 
         /** Every direction, so one call to [Visibility.candidates] sorts the lot. */
         private const val WHOLE_SKY_DEGREES: Double = 180.0
