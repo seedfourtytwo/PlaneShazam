@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import systems.montara.flightpointer.geo.AircraftShape
 import systems.montara.flightpointer.geo.CameraProjection
 import systems.montara.flightpointer.geo.ViewRange
 import systems.montara.flightpointer.geo.Visibility
@@ -405,6 +406,33 @@ class SkyEngineTest {
         runCurrent()
 
         assertEquals(1, rig.traffic.queries.size)
+    }
+
+    // --- silhouette --------------------------------------------------------
+
+    @Test
+    fun `an aircraft flying east across a north-facing camera is drawn heading right`(): Unit = runTest {
+        val plane = trafficAt("e45700", bearingDegrees = 0.0, groundKm = 10.0, groundSpeedMps = 230.0, trackDegrees = 90.0)
+        val rig = rig(result = feedSuccess(listOf(plane)))
+        frame(rig, pointingAtTraffic(plane))
+
+        val drawn = rig.state.inCone.single()
+        assertEquals(90.0, assertNotNull(drawn.screenHeadingDegrees), 1.0)
+        assertEquals(AircraftShape.JET, drawn.shape)
+    }
+
+    @Test
+    fun `no track means no nose`(): Unit = runTest {
+        val plane = trafficAt("e45701", bearingDegrees = 0.0, groundKm = 10.0, groundSpeedMps = 230.0, trackDegrees = 0.0)
+        val hovering = trafficAt(
+            "e45702", bearingDegrees = 2.0, groundKm = 10.0, groundSpeedMps = 1.0, trackDegrees = 90.0, typeCode = "EC35",
+        )
+        val rig = rig(result = feedSuccess(listOf(plane, hovering)))
+        frame(rig, pointingAtTraffic(plane))
+
+        assertEquals(2, rig.state.inCone.size)
+        assertTrue(rig.state.inCone.all { it.screenHeadingDegrees == null })
+        assertEquals(AircraftShape.HELICOPTER, rig.state.inCone.first { it.candidate.traffic.aircraft.hex.value == "e45702" }.shape)
     }
 
     // --- range -------------------------------------------------------------

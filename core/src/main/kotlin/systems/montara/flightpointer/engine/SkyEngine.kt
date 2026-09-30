@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import systems.montara.flightpointer.geo.AircraftShape
 import systems.montara.flightpointer.geo.CameraProjection
 import systems.montara.flightpointer.geo.Geodesy
 import systems.montara.flightpointer.geo.Mat3
@@ -319,7 +320,14 @@ class SkyEngine(
             if (point == null) {
                 nearby += candidate
             } else {
-                inCone += ProjectedCandidate(candidate, point.x, point.y, point.inFrame)
+                inCone += ProjectedCandidate(
+                    candidate = candidate,
+                    x = point.x,
+                    y = point.y,
+                    inFrame = point.inFrame,
+                    screenHeadingDegrees = device?.let { screenHeading(candidate, it.rotationMatrix, fov) },
+                    shape = AircraftShape.of(candidate.traffic.aircraft),
+                )
             }
         }
 
@@ -329,6 +337,30 @@ class SkyEngine(
             return state(SkyStatus.NothingInView(nearby.size, nearest), inCone, nearby, pinned)
         }
         return state(SkyStatus.Tracking, inCone, nearby, pinned)
+    }
+
+    /**
+     * Which way [candidate] is flying across the preview, or null when that
+     * cannot honestly be drawn.
+     *
+     * The feed reports a missing track as 0, due north, which is also a real
+     * track; the UI already treats exactly 0 as absent, and so does this. An
+     * aircraft barely moving over the ground — a hovering helicopter — has a
+     * track that is noise. Either way no nose is drawn, rather than one pointing
+     * north by accident.
+     */
+    private fun screenHeading(
+        candidate: Candidate,
+        rotation: Mat3,
+        fov: CameraProjection.FieldOfView,
+    ): Double? {
+        val fix = candidate.traffic.fix
+        if (fix.trackDegrees == 0.0 || fix.groundSpeedMps < MIN_HEADING_SPEED_MPS) return null
+        val horizontal = SkyGeometry.directionVector(fix.trackDegrees, 0.0) * fix.groundSpeedMps
+        val velocity = horizontal + Vec3.UP * (fix.verticalRateMps ?: 0.0)
+        val position = SkyGeometry.directionVector(candidate.sky.azimuthDegrees, candidate.sky.elevationDegrees) *
+            candidate.sky.slantRangeMeters
+        return CameraProjection.screenHeadingDegrees(position, velocity, rotation, fov)
     }
 
     /**
@@ -457,6 +489,9 @@ class SkyEngine(
          * something visible may never have been in the answer.
          */
         const val REPOLL_DISTANCE_METERS: Double = 5_000.0
+
+        /** Slower than this over the ground, a track is noise: about 20 km/h. */
+        const val MIN_HEADING_SPEED_MPS: Double = 5.0
 
         /** How long to wait before asking the camera again for its field of view. */
         val FOV_RETRY_INTERVAL: Duration = 1.seconds

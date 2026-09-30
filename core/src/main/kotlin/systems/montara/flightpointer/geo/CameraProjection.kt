@@ -1,6 +1,8 @@
 package systems.montara.flightpointer.geo
 
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.tan
 
 /**
@@ -119,4 +121,55 @@ object CameraProjection {
             inFrame = abs(normalizedX) <= 1.0 && abs(normalizedY) <= 1.0,
         )
     }
+
+    /**
+     * Which way something at [targetEnu] moving along [directionEnu] appears to
+     * be heading across the preview, in degrees clockwise from screen-up: 0 is
+     * towards the top of the screen, 90 towards the right.
+     *
+     * Found by projecting the target and a point a little way ahead of it and
+     * measuring the angle between the two on screen, in pixel-proportional
+     * units so a non-square preview does not skew it. Everything the camera
+     * does to a direction — roll, perspective, the aircraft being off-axis — is
+     * therefore accounted for by the same projection that places the bubble.
+     *
+     * Null when either point is behind the lens, and when the motion is mostly
+     * towards or away from the camera: then the on-screen direction is a few
+     * pixels of noise that swings wildly as the phone moves, and drawing a nose
+     * on it would be a confident lie. [MIN_FORESHORTENING] is how much of the
+     * motion must survive the projection.
+     */
+    fun screenHeadingDegrees(
+        targetEnu: Vec3,
+        directionEnu: Vec3,
+        deviceRotation: Mat3,
+        fov: FieldOfView,
+    ): Double? {
+        val range = targetEnu.length()
+        val along = directionEnu.length()
+        if (!(range > 0.0) || !(along > 0.0)) return null
+        val step = range * HEADING_STEP
+        val ahead = targetEnu + directionEnu * (step / along)
+
+        val here = project(targetEnu, deviceRotation, fov) ?: return null
+        val there = project(ahead, deviceRotation, fov) ?: return null
+
+        // Back from normalised coordinates to tangent-plane units, where x and
+        // y share a scale: this is what the preview's square pixels show.
+        val dx = (there.x - here.x) * 2.0 * tan(fov.horizontalDegrees / 2.0 * DEG_TO_RAD)
+        val dy = (there.y - here.y) * 2.0 * tan(fov.verticalDegrees / 2.0 * DEG_TO_RAD)
+        if (hypot(dx, dy) < HEADING_STEP * MIN_FORESHORTENING) return null
+
+        // Screen y grows downwards, so "up" is -dy.
+        return Geodesy.normalizeDegrees(atan2(dx, -dy) / DEG_TO_RAD)
+    }
+
+    /** How far ahead to look, as a fraction of the range: small enough to stay linear. */
+    private const val HEADING_STEP = 0.01
+
+    /**
+     * Below this fraction of its true length, a step along the track is too
+     * foreshortened on screen to give a stable direction.
+     */
+    const val MIN_FORESHORTENING = 0.25
 }

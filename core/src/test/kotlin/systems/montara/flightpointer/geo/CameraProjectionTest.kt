@@ -225,4 +225,51 @@ class CameraProjectionTest {
         assertEquals(a.x, b.x, 1e-12)
         assertEquals(a.y, b.y, 1e-12)
     }
+
+    // --- heading across the screen ------------------------------------------
+
+    private val ahead = Vec3(0.0, 10_000.0, 0.0)
+
+    @Test
+    fun `flying east across a camera looking north heads right`() {
+        val heading = CameraProjection.screenHeadingDegrees(ahead, Vec3.EAST, LOOKING_NORTH_LEVEL, wideFov)
+        assertEquals(90.0, assertNotNull(heading), 1e-6)
+    }
+
+    @Test
+    fun `flying west heads left and climbing heads up`() {
+        val west = CameraProjection.screenHeadingDegrees(ahead, Vec3.EAST * -1.0, LOOKING_NORTH_LEVEL, wideFov)
+        assertEquals(270.0, assertNotNull(west), 1e-6)
+        val up = CameraProjection.screenHeadingDegrees(ahead, Vec3.UP, LOOKING_NORTH_LEVEL, wideFov)
+        assertEquals(0.0, assertNotNull(up), 1e-6)
+    }
+
+    @Test
+    fun `a diagonal stays diagonal on a non-square preview`() {
+        // North-east and up in equal measure: 45 degrees on a real, square-pixel
+        // screen, whatever the preview's aspect ratio does to normalised units.
+        val heading = CameraProjection.screenHeadingDegrees(ahead, Vec3(1.0, 0.0, 1.0), LOOKING_NORTH_LEVEL, wideFov)
+        assertEquals(45.0, assertNotNull(heading), 1e-3)
+    }
+
+    @Test
+    fun `rolling the phone turns the heading with it`() {
+        val rolled = lookingAt(azimuthDegrees = 0.0, elevationDegrees = 0.0, rollDegrees = 30.0)
+        val heading = assertNotNull(CameraProjection.screenHeadingDegrees(ahead, Vec3.EAST, rolled, wideFov))
+        // The image turns against the roll, so "right" is no longer exactly 90.
+        assertTrue(abs(heading - 90.0) > 20.0, "got $heading")
+        assertTrue(abs(abs(heading - 90.0) - 30.0) < 1e-3, "got $heading")
+    }
+
+    @Test
+    fun `flying straight at the camera has no honest on-screen heading`() {
+        assertNull(CameraProjection.screenHeadingDegrees(ahead, Vec3.NORTH * -1.0, LOOKING_NORTH_LEVEL, wideFov))
+        assertNull(CameraProjection.screenHeadingDegrees(ahead, Vec3.NORTH, LOOKING_NORTH_LEVEL, wideFov))
+    }
+
+    @Test
+    fun `no motion and a target behind the lens give no heading`() {
+        assertNull(CameraProjection.screenHeadingDegrees(ahead, Vec3.ZERO, LOOKING_NORTH_LEVEL, wideFov))
+        assertNull(CameraProjection.screenHeadingDegrees(ahead * -1.0, Vec3.EAST, LOOKING_NORTH_LEVEL, wideFov))
+    }
 }

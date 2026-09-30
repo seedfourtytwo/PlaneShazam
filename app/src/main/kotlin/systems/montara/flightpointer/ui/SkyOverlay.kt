@@ -93,7 +93,7 @@ internal fun SkyOverlay(
                 return@forEachIndexed
             }
 
-            AircraftMarker(position, isDetailed, isPinned, projected.candidate, onTap)
+            AircraftMarker(position, isDetailed, isPinned, projected, onTap)
 
             // The full readout floats beside its marker only while nothing is
             // pinned. Once something is pinned the detail moves to a card fixed
@@ -185,15 +185,22 @@ internal fun Reticle(frame: Rect) {
  * Deliberately larger than it looks: the ring is 22dp, the touchable box 48dp,
  * because the thing being aimed at is a speck five miles up and the phone is
  * being waved around.
+ *
+ * When the engine knows which way the aircraft is flying across the screen, a
+ * cartoon outline of it sits inside a wider ring, nose first ([drawSilhouette]).
+ * Without a heading there is no outline, only the ring: a plane drawn pointing
+ * the wrong way is worse than no plane.
  */
 @Composable
 private fun AircraftMarker(
     position: State<Offset>,
     emphasised: Boolean,
     pinned: Boolean,
-    candidate: Candidate,
+    projected: ProjectedCandidate,
     onTap: () -> Unit,
 ) {
+    val candidate = projected.candidate
+    val heading = projected.screenHeadingDegrees
     val resources = LocalResources.current
     val interactions = remember { MutableInteractionSource() }
     val tint = markerTint(emphasised, pinned)
@@ -214,8 +221,16 @@ private fun AircraftMarker(
             .semanticsLabel(description),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(RING_SIZE)) {
+        Canvas(Modifier.size(if (heading != null) SILHOUETTE_RING_SIZE else RING_SIZE)) {
             val radius = size.minDimension / 2f - 1.dp.toPx()
+            if (heading != null) {
+                drawSilhouette(
+                    shape = projected.shape,
+                    headingDegrees = heading.toFloat(),
+                    tint = tint,
+                    radius = radius * SILHOUETTE_SCALE,
+                )
+            }
             // A dark under-ring first: over bright cloud a thin cyan circle
             // disappears, and this is the one mark that must never be lost.
             drawCircle(
@@ -228,7 +243,7 @@ private fun AircraftMarker(
                 radius = radius,
                 style = Stroke(width = if (emphasised || pinned) 2.dp.toPx() else 1.dp.toPx()),
             )
-            if (emphasised || pinned) {
+            if ((emphasised || pinned) && heading == null) {
                 drawCircle(color = tint, radius = 1.5.dp.toPx())
             }
         }
@@ -588,6 +603,10 @@ internal fun fittedFrame(size: IntSize, aspectRatio: Float?): Rect {
 private const val DEGREES_PER_RADIAN: Double = 180.0 / Math.PI
 private val TARGET_SIZE: Dp = 48.dp
 private val RING_SIZE: Dp = 22.dp
+private val SILHOUETTE_RING_SIZE: Dp = 42.dp
+
+/** The outline's half-length as a fraction of the ring's radius, leaving a margin. */
+private const val SILHOUETTE_SCALE: Float = 0.72f
 private val EDGE_INSET: Dp = 26.dp
 private val PANEL_INSET: Dp = 8.dp
 private val MARKER_GAP: Dp = 30.dp

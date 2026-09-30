@@ -6,6 +6,7 @@ import systems.montara.flightpointer.engine.Attribution
 import systems.montara.flightpointer.engine.ProjectedCandidate
 import systems.montara.flightpointer.engine.SkyState
 import systems.montara.flightpointer.engine.SkyStatus
+import systems.montara.flightpointer.geo.AircraftShape
 import systems.montara.flightpointer.geo.ViewRange
 import systems.montara.flightpointer.model.Aircraft
 import systems.montara.flightpointer.model.Callsign
@@ -479,6 +480,10 @@ private fun projected(
     // projected. The business jet is deliberately missing from the map, so the
     // busy cone always contains one aircraft whose route is not known.
     route = PREVIEW_ROUTES[candidate.traffic.callsign?.value],
+    // Standing in for the projected heading: the compass track, as it would look
+    // with the phone facing north and level. Enough to show each outline turned.
+    screenHeadingDegrees = candidate.traffic.fix.trackDegrees.takeIf { it != 0.0 },
+    shape = AircraftShape.of(candidate.traffic.aircraft),
 )
 
 /**

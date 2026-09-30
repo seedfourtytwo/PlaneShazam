@@ -1,6 +1,7 @@
 package systems.montara.flightpointer.engine
 
 import kotlinx.coroutines.flow.Flow
+import systems.montara.flightpointer.geo.AircraftShape
 import systems.montara.flightpointer.geo.CameraProjection
 import systems.montara.flightpointer.geo.Mat3
 import systems.montara.flightpointer.geo.ViewRange
@@ -119,6 +120,15 @@ data class ProjectedCandidate(
      * military callsigns have no published route.
      */
     val route: Route? = null,
+    /**
+     * Which way the aircraft is flying across the preview, in degrees clockwise
+     * from screen-up, so its outline can be drawn nose-first. Null when there
+     * is no trustworthy answer: no track, barely moving, or flying almost
+     * straight towards or away from the camera.
+     */
+    val screenHeadingDegrees: Double? = null,
+    /** Which outline to draw over it. */
+    val shape: AircraftShape = AircraftShape.JET,
 )
 
 /** Who to credit for the traffic on screen. adsb.fi's terms require it. */
